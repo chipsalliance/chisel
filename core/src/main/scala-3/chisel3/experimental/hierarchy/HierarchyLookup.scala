@@ -54,15 +54,32 @@ private[hierarchy] object HierarchyLookupMacro {
     def isPublic(sym: Symbol): Boolean =
       sym != Symbol.noSymbol && sym.annotations.exists(_.tpe.typeSymbol == publicSym)
 
-    // Special handling for @public annoation for when classes
-    // with @public parameters live in a separately compiled TASTy
-    // file: extract them from the constructor parameter rather than
-    // from the field/getter selected above
-    val publicCandidates = fieldSym :: syms.flatMap { typeSym =>
+    // Across a TASTy boundary, annotations on constructor vals may remain on
+    // the constructor parameter rather than the field/getter selected above.
+    // Walk baseClasses so inherited @public constructor vals are also found,
+    // and only inspect constructor parameters when the class declares a public
+    // ParamAccessor for `name`.
+    val hierarchyOwners = syms.flatMap(_.typeRef.baseClasses).distinct
+    val publicCandidates = fieldSym :: hierarchyOwners.flatMap { owner =>
+      val field = owner.declaredField(name)
+      val hasPublicField =
+        field != Symbol.noSymbol &&
+          !field.flags.is(Flags.Private) &&
+          !field.flags.is(Flags.PrivateLocal) &&
+          !field.flags.is(Flags.Protected)
+      val getters = owner.declaredMethod(name).filter { m =>
+        m.paramSymss.flatten.isEmpty &&
+        !m.flags.is(Flags.Private) &&
+        !m.flags.is(Flags.PrivateLocal) &&
+        !m.flags.is(Flags.Protected)
+      }
+      val hasParamAccessor =
+        (hasPublicField && field.flags.is(Flags.ParamAccessor)) ||
+          getters.exists(_.flags.is(Flags.ParamAccessor))
       val constructorParams =
-        if (typeSym.primaryConstructor == Symbol.noSymbol) Nil
-        else typeSym.primaryConstructor.paramSymss.flatten.filter(_.name == name)
-      typeSym.fieldMember(name) :: typeSym.methodMember(name) ::: constructorParams
+        if (!hasParamAccessor || owner.primaryConstructor == Symbol.noSymbol) Nil
+        else owner.primaryConstructor.paramSymss.flatten.filter(p => p.isTerm && p.name == name)
+      Option.when(hasPublicField)(field).toList ::: getters ::: constructorParams
     }
     if (!publicCandidates.exists(isPublic)) {
       report.errorAndAbort(
