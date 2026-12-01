@@ -44,6 +44,7 @@ The following are legal `Property` types:
 * `Property[Boolean]`
 * `Property[Seq[A]]` (where `A` is a supported property type)
 * `Property[Option[A]]` (where `A` is a supported property type)
+* `Property[Registry[A]]` (where `A` is a supported property type)
 
 ## Using Properties
 
@@ -131,6 +132,23 @@ class OptionExample extends RawModule {
   empty := Property[Option[Int]](None)
   populated := Property(Option(123))
   fromProperty := Property(Option(input))
+}
+```
+
+### Property Registries
+
+A `Property[Registry[A]]` is a shared reference to a mutable, unordered collection
+of `A` values. Values can be added but not read in Chisel. Use `Registry[A]()`
+to create one and `insert` to add values:
+
+```scala mdoc:silent
+import chisel3.properties.Registry
+
+class RegistryExample extends RawModule {
+  val outPort = IO(Output(Property[Registry[Int]]()))
+  val local = Registry[Int]()
+  local.insert(Property(1))
+  outPort := local
 }
 ```
 

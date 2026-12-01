@@ -106,6 +106,21 @@ object Field {
       _root_.firrtl.ir.SequencePropertyType(element.expectedPropertyType)
     private[domain] def typeName: scala.Predef.String = s"List[${element.typeName}]"
   }
+
+  /** A registry type containing values of `element`. */
+  final case class Registry(element: Type) extends Type {
+    private[domain] type PropertyType = chisel3.properties.Registry[element.PropertyType]
+    private[domain] val propertyType: Aux[
+      chisel3.properties.Registry[element.PropertyType],
+      chisel3.properties.Registry[element.PropertyType],
+      _
+    ] = new chisel3.properties.RegistryPropertyType[element.PropertyType, element.propertyType.type](
+      element.propertyType
+    )
+    private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType =
+      _root_.firrtl.ir.RegistryPropertyType(element.expectedPropertyType)
+    private[domain] def typeName: scala.Predef.String = s"Registry[${element.typeName}]"
+  }
 }
 
 /** A [[Domain]] represents a kind information, and the schema of that
@@ -132,7 +147,8 @@ object Field {
   *     "quz" -> Field.AnyRef,
   "     "corge" -> Field.Option(Field.AnyRef),
   *     "roots" -> Field.List(Field.Integer),
-  *     "names" -> Field.List(Field.List(Field.String))
+  *     "names" -> Field.List(Field.List(Field.String)),
+  *     "tags" -> Field.Registry(Field.String)
   *   )
   * }
   * }}}

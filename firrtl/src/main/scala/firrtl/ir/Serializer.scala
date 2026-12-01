@@ -281,6 +281,10 @@ object Serializer {
       b ++= "propassert "; s(condition); b ++= ", "; s(StringPropertyLiteral(StringLit(message))); s(info)
     case PropertyAssertExpression(info, condition, message) =>
       b ++= "propassert "; s(condition); b ++= ", "; s(message); s(info)
+    case DefRegistry(info, name, tpe) =>
+      b ++= "registry "; b ++= legalize(name); b ++= " : "; s(tpe); s(info)
+    case RegistryInsert(info, registry, element) =>
+      b ++= "registry_insert "; s(registry); b ++= ", "; s(element); s(info)
     case c: Conditionally => b ++= sIt(c).mkString
     case EmptyStmt => b ++= "skip"
     case bb: Block => b ++= sIt(bb).mkString
@@ -495,6 +499,7 @@ object Serializer {
     case PathPropertyType          => b ++= "Path"
     case SequencePropertyType(tpe) => b ++= "List<"; s(tpe, lastEmittedConst); b += '>'
     case OptionPropertyType(tpe)   => b ++= "Option<"; s(tpe, lastEmittedConst); b += '>'
+    case RegistryPropertyType(tpe) => b ++= "Registry<"; s(tpe, lastEmittedConst); b += '>'
     case ClassPropertyType(name)   => b ++= "Inst<"; b ++= name; b += '>'
     case AnyRefPropertyType        => b ++= "AnyRef"
     case AliasType(name)           => b ++= name
