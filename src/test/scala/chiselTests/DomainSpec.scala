@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.ClockDomain
 import chisel3.experimental.dataview._
-import chisel3.properties.{AnyClassType, Property}
+import chisel3.properties.{AnyClassType, Path, Property, Registry}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -51,6 +51,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     name : String
          |CHECK-NEXT:     source : String
          |CHECK-NEXT:     relationship : String
+         |CHECK-NEXT:     clockGate : Registry<Path>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
@@ -286,7 +287,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_1to4"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
@@ -309,7 +311,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_2to3"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
@@ -648,6 +651,104 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   behavior of "Clock Domains"
+
+  they should "register clock gate paths on input and created domains" in {
+    class ClockGate extends RawModule
+    class Foo extends RawModule {
+      val A = IO(Input(ClockDomain.Type()))
+      val gate = Module(new ClockGate)
+      val local = ClockDomain("local")
+      A.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
+      local.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
+    }
+
+    ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
+      """|CHECK:      clockGate : Registry<Path>
+         |CHECK:      registry [[gates:.+]] : Registry<Path>
+         |CHECK-NEXT: domain [[local:.+]] of ClockDomain(String("local"), String("local"), String("synchronous"), [[gates]])
+         |CHECK-NEXT: registry_insert A.clockGate, path("OMInstanceTarget:~|Foo/gate:ClockGate")
+         |CHECK-NEXT: registry_insert [[local]].clockGate, path("OMInstanceTarget:~|Foo/gate:ClockGate")
+         |""".stripMargin
+    }
+    ChiselStage.emitSystemVerilog(new Foo, firtoolOpts = Array("--domain-mode=infer-all")) should include("module Foo")
+  }
+
+  they should "register clock gate instances across a module hierarchy" in {
+    class ClockGate extends RawModule
+    class Child extends RawModule {
+      val clockDomain = IO(Input(ClockDomain.Type()))
+      val gate = Module(new ClockGate)
+      clockDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
+    }
+    class Top extends RawModule {
+      val clockDomain = IO(Input(ClockDomain.Type()))
+      val gate = Module(new ClockGate)
+      val child = Module(new Child)
+      clockDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
+      domain.define(child.clockDomain, clockDomain)
+    }
+
+    ChiselStage.emitCHIRRTL(new Top).fileCheck() {
+      """|CHECK:       clockGate : Registry<Path>
+         |CHECK-LABEL: module Child :
+         |CHECK:       registry_insert clockDomain.clockGate, path("OMInstanceTarget:~|Child/gate:ClockGate{{.*}}")
+         |CHECK-LABEL: module Top :
+         |CHECK:       input clockDomain : Domain of ClockDomain
+         |CHECK:       registry_insert clockDomain.clockGate, path("OMInstanceTarget:~|Top/gate:ClockGate")
+         |CHECK:       domain_define child.clockDomain = clockDomain
+         |""".stripMargin
+    }
+
+    // Check that both paths are inserted into the input domain's registry
+    // in the lowered object model.
+    val mlirFile = java.nio.file.Files.createTempFile("clock-gate-registry", ".mlir")
+    try {
+      ChiselStage.emitSystemVerilog(
+        new Top,
+        firtoolOpts = Array("--domain-mode=infer-all", "--strip-domain=false", "--output-final-mlir", mlirFile.toString)
+      ) should include("module Top")
+      new String(java.nio.file.Files.readAllBytes(mlirFile), java.nio.charset.StandardCharsets.UTF_8).fileCheck() {
+        """|CHECK-LABEL: om.class @Top_Class(
+           |CHECK-SAME:  %clockDomain: !om.class.type<@ClockDomain>
+           |CHECK-SAME:  clockDomain_out: !om.class.type<@ClockDomain_out>
+           |CHECK:       %[[DOMAIN:.+]] = om.elaborated_object @ClockDomain_out(%clockDomain,
+           |CHECK:       %[[REG:.+]] = om.object.field %clockDomain["clockGate_out"]
+           |CHECK:       %[[BASE:.+]] = om.frozenbasepath_create %basepath "Top/child"
+           |CHECK:       %[[CHILDREG:.+]] = om.object.field %clockDomain["clockGate_out"]
+           |CHECK:       %[[CHILD:.+]] = om.frozenpath_create instance %[[BASE]] "Child/gate:ClockGate{{.*}}"
+           |CHECK:       om.registry_insert %[[CHILDREG]], %[[CHILD]]
+           |CHECK:       %[[TOP:.+]] = om.frozenpath_create instance %basepath "Top/gate:ClockGate{{.*}}"
+           |CHECK:       om.registry_insert %[[REG]], %[[TOP]]
+           |CHECK:       om.class.fields %[[DOMAIN]]
+           |CHECK-LABEL: om.class @ClockDomain(
+           |CHECK-SAME:  clockGate_out: !om.registry<!om.frozenpath>
+           |CHECK:       om.class.fields %name_in, %source_in, %relationship_in, %clockGate_in
+           |CHECK-LABEL: om.class @ClockDomain_out(
+           |CHECK:       om.class.fields %domainInfo_in, %associations_in
+           |""".stripMargin
+      }
+    } finally {
+      java.nio.file.Files.deleteIfExists(mlirFile)
+    }
+  }
+
+  they should "allocate separate registries for derived domains" in {
+    class Foo extends RawModule {
+      val root = ClockDomain("root")
+      val sync = ClockDomain.synchronous(root, "_sync")
+      val rational = ClockDomain.rational(root, "_rational")
+    }
+
+    ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
+      """|CHECK:      registry [[rootRegistry:.+]] : Registry<Path>
+         |CHECK-NEXT: domain [[root:.+]] of ClockDomain(String("root"), String("root"), String("synchronous"), [[rootRegistry]])
+         |CHECK:      registry [[syncRegistry:.+]] : Registry<Path>
+         |CHECK-NEXT: domain [[sync:.+]] of ClockDomain({{.*}}, [[root]].name, String("synchronous"), [[syncRegistry]])
+         |CHECK:      registry [[rationalRegistry:.+]] : Registry<Path>
+         |CHECK-NEXT: domain {{.+}} of ClockDomain({{.*}}, [[root]].name, String("rational"), [[rationalRegistry]])
+         |""".stripMargin
+    }
+  }
 
   they should "check that two domains are synchronous" in {
 

@@ -5,7 +5,7 @@ package chiselTests.properties
 import chisel3._
 import chisel3.domain.{Domain, Field}
 import chisel3.experimental.hierarchy.Definition
-import chisel3.properties.{Class, Property, Registry}
+import chisel3.properties.{Class, Path, Property, Registry}
 import chisel3.testing.scalatest.FileCheck
 import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
@@ -37,6 +37,26 @@ class RegistrySpec extends AnyFlatSpec with FileCheck {
          |""".stripMargin
     }
     ChiselStage.emitSystemVerilog(new RegistryModule)
+  }
+
+  it should "hold paths to instances" in {
+    class ClockGate extends RawModule
+    class Top extends RawModule {
+      val gate = Module(new ClockGate)
+      val result = IO(Output(Property[Registry[Path]]()))
+      val local = Registry[Path]()
+      local.insert(Property(Path(gate)))
+      result := local
+    }
+    val chirrtl = ChiselStage.emitCHIRRTL(new Top)
+
+    chirrtl.fileCheck() {
+      """|CHECK:      output result : Registry<Path>
+         |CHECK:      registry local : Registry<Path>
+         |CHECK-NEXT: registry_insert local, path("OMInstanceTarget:~|Top/gate:ClockGate")
+         |CHECK-NEXT: propassign result, local
+         |""".stripMargin
+    }
   }
 
   it should "work in a Class" in {
