@@ -51,6 +51,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     name : String
          |CHECK-NEXT:     source : String
          |CHECK-NEXT:     relationship : String
+         |CHECK-NEXT:     clockGate : Registry<Path>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
@@ -286,7 +287,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_1to4"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("synchronous"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
@@ -309,7 +311,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   output B : Domain of ClockDomain
          |CHECK:   wire [[name:.+]] : String
          |CHECK:   propassign [[name]], string_concat(A.name, String("_2to3"))
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], A.name, String("rational"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
