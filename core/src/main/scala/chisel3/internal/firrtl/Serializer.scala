@@ -225,6 +225,9 @@ private[chisel3] object Serializer {
         b ++= "]"
       }
       serialize(e.sourceInfo)
+    case e @ DefRegistry(info, id) =>
+      b ++= "registry "; b ++= legalize(e.name); b ++= " : "; serializeType(id, info, typeAliases)
+      serialize(info)
     case e @ DefReg(info, id, clock) =>
       b ++= "reg "; b ++= legalize(e.name); b ++= " : "; serializeType(id, info, typeAliases);
       b ++= ", "; serialize(clock, ctx, info)
@@ -275,6 +278,9 @@ private[chisel3] object Serializer {
       b ++= "propassign "; serialize(loc, ctx, info); b ++= ", "; serialize(exp, ctx, info); serialize(info)
     case PropertyAssert(info, cond, msg) =>
       b ++= "propassert "; serialize(cond, ctx, info); b ++= ", "; serialize(msg, ctx, info); serialize(info)
+    case RegistryInsert(info, registry, element) =>
+      b ++= "registry_insert "; serialize(registry, ctx, info); b ++= ", "; serialize(element, ctx, info)
+      serialize(info)
     case Attach(info, locs) =>
       b ++= "attach ("
       serializeArgs(locs, ctx, info)
@@ -755,6 +761,10 @@ private[chisel3] object Serializer {
         b += '>'
       case domain.Field.List(element) =>
         b ++= "List<"
+        serialize(element)
+        b += '>'
+      case domain.Field.Registry(element) =>
+        b ++= "Registry<"
         serialize(element)
         b += '>'
     }
