@@ -52,6 +52,11 @@ object SourceLocatorSpec {
     val inst = Module(new RawModuleChild)
     val mem = Mem(1024, UInt(8.W))
   }
+  class Operators extends RawModule {
+    val a, b, c = IO(Input(Bool()))
+    val out = IO(Output(Bool()))
+    out := a && b && c
+  }
 }
 
 class SourceLocatorSpec extends AnyFunSpec with Matchers {
@@ -142,14 +147,20 @@ class SourceLocatorSpec extends AnyFunSpec with Matchers {
   describe("(4) SourceLocator simple definitions") {
     it("(4.a): Simple definitions should have a source locator") {
       val chirrtl = emitCHIRRTL(new SimpleDefinitions)
-      chirrtl should include(s"wire wire : UInt<8> @[$thisFile 46:${col(20, 30)}]")
-      chirrtl should include(s"reg reg : UInt<8>, clock @[$thisFile 47:${col(18, 28)}]")
-      chirrtl should include(s"regreset regInit : UInt<8>, clock, reset, UInt<8>(0h0) @[$thisFile 48:${col(26, 35)}]")
-      chirrtl should include(s"reg regNext : UInt, clock @[$thisFile 49:${col(26, 35)}]")
-      chirrtl should include(s"reg regEnable : UInt<8>, clock @[$thisFile 50:${col(30, 47)}]")
-      chirrtl should include(s"input port : UInt<1> @[$thisFile 51:${col(18, 32)}]")
-      chirrtl should include(s"inst inst of RawModuleChild @[$thisFile 52:${col(22, 41)}]")
-      chirrtl should include(s"cmem mem : UInt<8>[1024] @[$thisFile 53:${col(18, 34)}]")
+      chirrtl should include(s"wire wire : UInt<8> @[$thisFile 46:${col(20, 19)}]")
+      chirrtl should include(s"reg reg : UInt<8>, clock @[$thisFile 47:${col(18, 17)}]")
+      chirrtl should include(s"regreset regInit : UInt<8>, clock, reset, UInt<8>(0h0) @[$thisFile 48:${col(26, 25)}]")
+      chirrtl should include(s"reg regNext : UInt, clock @[$thisFile 49:${col(26, 25)}]")
+      chirrtl should include(s"reg regEnable : UInt<8>, clock @[$thisFile 50:${col(30, 29)}]")
+      chirrtl should include(s"input port : UInt<1> @[$thisFile 51:${col(18, 17)}]")
+      chirrtl should include(s"inst inst of RawModuleChild @[$thisFile 52:${col(22, 21)}]")
+      chirrtl should include(s"cmem mem : UInt<8>[1024] @[$thisFile 53:${col(18, 17)}]")
+    }
+    it("(4.b): Operators should point at the operator") {
+      val chirrtl = emitCHIRRTL(new Operators)
+      chirrtl should include(s"node _out_T = and(a, b) @[$thisFile 58:${col(14, 13)}]")
+      chirrtl should include(s"node _out_T_1 = and(_out_T, c) @[$thisFile 58:${col(19, 18)}]")
+      chirrtl should include(s"connect out, _out_T_1 @[$thisFile 58:${col(9, 8)}]")
     }
   }
 }
