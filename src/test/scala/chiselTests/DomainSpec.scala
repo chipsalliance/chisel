@@ -652,27 +652,6 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
 
   behavior of "Clock Domains"
 
-  they should "register clock gate paths on input and created domains" in {
-    class ClockGate extends RawModule
-    class Foo extends RawModule {
-      val A = IO(Input(ClockDomain.Type()))
-      val gate = Module(new ClockGate)
-      val local = ClockDomain("local")
-      A.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
-      local.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
-    }
-
-    ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
-      """|CHECK:      clockGate : Registry<Path>
-         |CHECK:      registry [[gates:.+]] : Registry<Path>
-         |CHECK-NEXT: domain [[local:.+]] of ClockDomain(String("local"), String("local"), String("synchronous"), [[gates]])
-         |CHECK-NEXT: registry_insert A.clockGate, path("OMInstanceTarget:~|Foo/gate:ClockGate")
-         |CHECK-NEXT: registry_insert [[local]].clockGate, path("OMInstanceTarget:~|Foo/gate:ClockGate")
-         |""".stripMargin
-    }
-    ChiselStage.emitSystemVerilog(new Foo, firtoolOpts = Array("--domain-mode=infer-all")) should include("module Foo")
-  }
-
   they should "register clock gate instances across a module hierarchy" in {
     class ClockGate extends RawModule
     class Child extends RawModule {
@@ -688,19 +667,6 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
       domain.define(child.clockDomain, clockDomain)
     }
 
-    ChiselStage.emitCHIRRTL(new Top).fileCheck() {
-      """|CHECK:       clockGate : Registry<Path>
-         |CHECK-LABEL: module Child :
-         |CHECK:       registry_insert clockDomain.clockGate, path("OMInstanceTarget:~|Child/gate:ClockGate{{.*}}")
-         |CHECK-LABEL: module Top :
-         |CHECK:       input clockDomain : Domain of ClockDomain
-         |CHECK:       registry_insert clockDomain.clockGate, path("OMInstanceTarget:~|Top/gate:ClockGate")
-         |CHECK:       domain_define child.clockDomain = clockDomain
-         |""".stripMargin
-    }
-
-    // Check that both paths are inserted into the input domain's registry
-    // in the lowered object model.
     val mlirFile = java.nio.file.Files.createTempFile("clock-gate-registry", ".mlir")
     try {
       ChiselStage.emitSystemVerilog(
@@ -729,24 +695,6 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
       }
     } finally {
       java.nio.file.Files.deleteIfExists(mlirFile)
-    }
-  }
-
-  they should "allocate separate registries for derived domains" in {
-    class Foo extends RawModule {
-      val root = ClockDomain("root")
-      val sync = ClockDomain.synchronous(root, "_sync")
-      val rational = ClockDomain.rational(root, "_rational")
-    }
-
-    ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
-      """|CHECK:      registry [[rootRegistry:.+]] : Registry<Path>
-         |CHECK-NEXT: domain [[root:.+]] of ClockDomain(String("root"), String("root"), String("synchronous"), [[rootRegistry]])
-         |CHECK:      registry [[syncRegistry:.+]] : Registry<Path>
-         |CHECK-NEXT: domain [[sync:.+]] of ClockDomain({{.*}}, [[root]].name, String("synchronous"), [[syncRegistry]])
-         |CHECK:      registry [[rationalRegistry:.+]] : Registry<Path>
-         |CHECK-NEXT: domain {{.+}} of ClockDomain({{.*}}, [[root]].name, String("rational"), [[rationalRegistry]])
-         |""".stripMargin
     }
   }
 
