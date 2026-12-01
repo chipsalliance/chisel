@@ -5,7 +5,7 @@ package chisel3.domains
 import chisel3.domain
 import chisel3.domain.{Domain, Field}
 import chisel3.experimental.UnlocatableSourceInfo
-import chisel3.properties.{AnyClassType, ClassType, Property}
+import chisel3.properties.{AnyClassType, ClassType, Path, Property, Registry}
 
 /** A Clock Domain
   *
@@ -13,6 +13,9 @@ import chisel3.properties.{AnyClassType, ClassType, Property}
   * necessarily mean that signals associated with this domain share a clock or
   * will toggle in a predictable way.  I.e., this domain can be used to describe
   * asynchronous signals or static signals (like strap pins).
+  *
+  * The `clockGate` field is a registry of paths to clock-gate instances associated
+  * with this domain.
   */
 object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
 
@@ -112,7 +115,8 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
   override def fields: Seq[(String, Field.Type)] = Seq(
     "name" -> Field.String,
     "source" -> Field.Option(Field.AnyRef),
-    "relationship" -> Field.String
+    "relationship" -> Field.String,
+    "clockGate" -> Field.Registry(Field.Path)
   )
 
   /** Create a new root clock domain.
@@ -122,7 +126,7 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     * @param name the name of this domain
     */
   def apply(name: String): chisel3.domain.Type =
-    ClockDomain(Property(name), Property[Option[AnyClassType]](None), Relationship.Synchronous.toProperty)
+    ClockDomain(Property(name), Property[Option[AnyClassType]](None), Relationship.Synchronous.toProperty, Registry[Path]())
 
   /** Create a derived clock domain.
     *
@@ -146,7 +150,8 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     ClockDomain(
       Property.concat(source.field.name.asInstanceOf[Property[String]], Property(suffix)),
       Property(Option(source.asAnyClassType)),
-      Relationship.Synchronous.toProperty
+      Relationship.Synchronous.toProperty,
+      Registry[Path]()
     )
 
   /** Create a new clock domain with a rational relationship to another clock domain.
@@ -158,7 +163,8 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     ClockDomain(
       Property.concat(source.field.name.asInstanceOf[Property[String]], Property(suffix)),
       Property(Option(source.asAnyClassType)),
-      Relationship.Rational.toProperty
+      Relationship.Rational.toProperty,
+      Registry[Path]()
     )
 
 }
