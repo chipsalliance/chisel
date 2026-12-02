@@ -42,7 +42,8 @@ The following are legal `Property` types:
 * `Property[BigInt]`
 * `Property[String]`
 * `Property[Boolean]`
-* `Property[Seq[A]]` (where `A` is itself a `Property`)
+* `Property[Seq[A]]` (where `A` is a supported property type)
+* `Property[Option[A]]` (where `A` is a supported property type)
 
 ## Using Properties
 
@@ -112,6 +113,24 @@ class SequenceExample extends RawModule {
   outPort1 := Property(Seq(123, 456))
   // Property ports and literals can be mixed together into a Seq
   outPort2 := Property(Seq(inPort, Property(789)))
+}
+```
+
+### Property Options
+
+Option properties can be used in ports, constructed as values, and connected
+like other properties:
+
+```scala mdoc:silent
+class OptionExample extends RawModule {
+  val input = IO(Input(Property[Int]()))
+  val empty = IO(Output(Property[Option[Int]]()))
+  val populated = IO(Output(Property[Option[Int]]()))
+  val fromProperty = IO(Output(Property[Option[Int]]()))
+
+  empty := Property[Option[Int]](None)
+  populated := Property(Option(123))
+  fromProperty := Property(Option(input))
 }
 ```
 
@@ -228,6 +247,20 @@ class SequenceContainsExample extends RawModule {
   val target = IO(Input(Property[String]()))
   val found = IO(Output(Property[Boolean]()))
   found := names.contains(target)
+}
+```
+
+#### Option Operations
+
+The `getOrElse` operation returns the value in an option property, or a default
+when it is empty. The default must have the same `Property` type as the option's
+element. For example:
+
+```scala mdoc:silent
+class OptionOperationExample extends RawModule {
+  val inPort = IO(Input(Property[Option[Int]]()))
+  val outPort = IO(Output(Property[Int]()))
+  outPort := inPort.getOrElse(Property(42))
 }
 ```
 
