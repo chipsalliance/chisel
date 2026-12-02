@@ -130,9 +130,9 @@ of the same Scala type.
 Object references also support `===`, but compare **referential identity** (or
 "pointer" equality), not the values of an object's fields. Class-specific
 references (`Inst<ClassName>` in FIRRTL) and `Property[AnyClassType]` references
-(`AnyRef` in FIRRTL) may be freely compared, including references to different
-classes. Assignment of references and conversion to `AnyRef` preserve object
-identity.
+(`AnyRef` in FIRRTL) may be compared in either order. When both references are
+class-specific, they must refer to the same class. Assignment of references and
+conversion to `AnyRef` preserve object identity.
 
 ```scala mdoc:silent
 class ReferenceEqualityExample extends RawModule {

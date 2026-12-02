@@ -440,8 +440,8 @@ sealed trait Property[T] extends Element { self =>
     * assignments.
     *
     * Integer, string, and boolean equality must have exactly the same type.
-    * Class and AnyClass comparisons may be of different types and Classes can
-    * be compared to AnyClasses.
+    * Class-specific references must refer to the same class, but may be compared
+    * to AnyClass references in either order.
     *
     * @param that the property to compare with
     * @return Property[Boolean] indicating whether the two properties are equal
@@ -855,8 +855,16 @@ object PropertyEqualityOps {
     new PropertyEqualityOps[Property[ClassType]] {
       def propEq(lhs: Property[ClassType], rhs: Property[ClassType])(
         implicit sourceInfo: SourceInfo
-      ): Property[Boolean] =
+      ): Property[Boolean] = {
+        (lhs.getPropertyType, rhs.getPropertyType) match {
+          case (lhsType: fir.ClassPropertyType, rhsType: fir.ClassPropertyType) if lhsType != rhsType =>
+            Builder.exception(
+              s"prop_eq class types must match, but got ${lhsType.serialize} and ${rhsType.serialize}"
+            )
+          case _ => ()
+        }
         cmpOp(sourceInfo, fir.PropEqOp, lhs, rhs)
+      }
     }
 
   // Type class instances for Property equality operations.
