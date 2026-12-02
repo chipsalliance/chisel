@@ -17,7 +17,7 @@ private[chisel3] object SourceInfoMacro {
     val file = pos.sourceFile
     val path = file.getJPath.fold(file.path)(SourceInfoFileResolver.resolve(_, macroSettings))
 
-    '{ SourceLine(${ Expr(path) }, ${ Expr(pos.startLine + 1) }, ${ Expr(pos.startColumn) }) }
+    '{ SourceLine(${ Expr(path) }, ${ Expr(pos.startLine + 1) }, ${ Expr(pos.startColumn + 1) }) }
   }
 
   /** Reads `-Xmacro-settings` via a structural call so users need not enable experimental mode.

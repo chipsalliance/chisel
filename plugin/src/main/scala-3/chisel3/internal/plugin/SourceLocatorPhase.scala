@@ -48,13 +48,20 @@ class ChiselSourceLocatorPhase extends PluginPhase {
 
   /** Add a _sourceInfo override to the class that returns the source location */
   private def addSourceLocator(tree: tpd.TypeDef)(using Context): tpd.Tree = {
-    val sourceFile = tree.sourcePos.source.file
+    val pos = tree.rhs match {
+      case tmpl: tpd.Template if tree.symbol.isAnonymousClass =>
+        // Scala 2 points at the parent type in `new Parent { ... }`.
+        tmpl.parents.headOption.filter(_.span.exists).fold(tree.sourcePos)(_.sourcePos)
+      case _ => tree.sourcePos
+    }
+    val sourceFile = pos.source.file
     val path = sourceFile.jpath match {
       case null  => sourceFile.path
       case jpath => SourceInfoFileResolver.resolve(jpath, ctx.settings.XmacroSettings.value)
     }
-    val line = tree.sourcePos.line + 1 // Convert from 0-indexed to 1-indexed
-    val column = tree.sourcePos.column
+    // Convert from 0-indexed to 1-indexed.
+    val line = pos.line + 1
+    val column = pos.column + 1
 
     // Create the SourceLine expression: chisel3.experimental.SourceLine(path, line, column)
     val sourceLineClass = requiredClass("chisel3.experimental.SourceLine")
