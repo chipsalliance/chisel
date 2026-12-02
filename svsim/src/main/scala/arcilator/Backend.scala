@@ -11,7 +11,9 @@ object Backend {
   case class CompilationSettings(
     enableVcd:        Boolean = false,
     arcilatorOptions: Seq[String] = Seq.empty,
-    frontendOptions:  Seq[String] = Seq.empty
+    frontendOptions:  Seq[String] = Seq.empty,
+    // Run the model with `lli` (ORC JIT) at simulation startup instead of linking a native executable.
+    jit: Boolean = false
   ) extends svsim.Backend.Settings
 
   def initializeFromProcessEnvironment(): Backend = {
@@ -107,7 +109,7 @@ final class Backend(executablePath: String) extends svsim.Backend {
           "--output",
           outputBinaryName,
           "--optimization=" + optimization
-        ) ++ Option.when(enableVcd)("--vcd") ++
+        ) ++ Option.when(enableVcd)("--vcd") ++ Option.when(backendSpecificSettings.jit)("--jit") ++
           frontend.map("--frontend-option=" + _) ++
           backendSpecificSettings.arcilatorOptions.map("--arc-option=" + _) ++
           commonSettings.linkLibraryPaths.map("--link-library=" + _),

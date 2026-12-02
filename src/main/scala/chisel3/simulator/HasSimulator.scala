@@ -45,10 +45,13 @@ object HasSimulator {
     */
   object simulators {
 
-    /** A [[HasSimulator]] implementation for arcilator. */
+    /** A [[HasSimulator]] implementation for arcilator.
+      *
+      * The default settings enable the JIT flow (`lli`) when `ARCILATOR_JIT=1` is set in the environment.
+      */
     def arcilator(
       compilationSettings: svsim.CommonCompilationSettings = svsim.CommonCompilationSettings(),
-      arcilatorSettings:   svsim.arcilator.Backend.CompilationSettings = svsim.arcilator.Backend.CompilationSettings()
+      arcilatorSettings:   svsim.arcilator.Backend.CompilationSettings = arcilatorDefaultSettings
     ): HasSimulator = new HasSimulator {
       override def getSimulator(implicit testingDirectory: HasTestingDirectory): Simulator[svsim.arcilator.Backend] =
         new Simulator[svsim.arcilator.Backend] {
@@ -99,7 +102,7 @@ object HasSimulator {
     compilationSettings: svsim.CommonCompilationSettings = svsim.CommonCompilationSettings(),
     verilatorSettings: svsim.verilator.Backend.CompilationSettings =
       svsim.verilator.Backend.CompilationSettings.default,
-    arcilatorSettings: svsim.arcilator.Backend.CompilationSettings = svsim.arcilator.Backend.CompilationSettings()
+    arcilatorSettings: svsim.arcilator.Backend.CompilationSettings = arcilatorDefaultSettings
   ): HasSimulator = name match {
     case "verilator" => simulators.verilator(compilationSettings, verilatorSettings)
     case "arcilator" => simulators.arcilator(compilationSettings, arcilatorSettings)
@@ -108,6 +111,10 @@ object HasSimulator {
         s"Unknown simulator '$other': CHISELSIM_SIMULATOR must be 'verilator' or 'arcilator'"
       )
   }
+
+  /** Default arcilator settings. `ARCILATOR_JIT=1` selects the JIT flow (`lli`) instead of a native link. */
+  def arcilatorDefaultSettings: svsim.arcilator.Backend.CompilationSettings =
+    svsim.arcilator.Backend.CompilationSettings(jit = sys.env.get("ARCILATOR_JIT").contains("1"))
 
   /** The process-wide default, overridable with `CHISELSIM_SIMULATOR`.
     * Explicit simulator instances and ScalaTest `-Dsimulator` take precedence.

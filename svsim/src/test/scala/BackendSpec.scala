@@ -272,7 +272,8 @@ class VerilatorSpec extends BackendSpec {
     case "verilator" => test("verilator", backend)(compilationSettings)
     case "arcilator" =>
       val arc = arcilator.Backend.initializeFromProcessEnvironment()
-      test("arcilator", arc)(arcilator.Backend.CompilationSettings(enableVcd = true))
+      val jit = sys.env.get("ARCILATOR_JIT").contains("1")
+      test("arcilator", arc)(arcilator.Backend.CompilationSettings(enableVcd = true, jit = jit))
     case other => throw new IllegalArgumentException(s"Unknown CHISELSIM_SIMULATOR '$other'")
   }
 
