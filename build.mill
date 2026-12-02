@@ -304,6 +304,16 @@ object circt extends Module {
 // TODO: move chisel src to subfolder once we have dropped sbt flow
 object chisel extends Cross[Chisel](v.scalaCrossVersions)
 
+object separateCompilationTests extends Cross[SeparateCompilationTests](v.scalaCrossVersions)
+
+trait SeparateCompilationTests
+    extends ChiselCrossModule
+    with HasScala2MacroAnno
+    with HasScalaPlugin
+    with ScalafmtModule {
+  override def moduleDeps = Seq(chisel(crossScalaVersion))
+}
+
 trait Chisel extends CrossSbtModule with HasScala2MacroAnno with HasScalaPlugin with ScalafmtModule {
 
   override def moduleDir = super.moduleDir / os.up
@@ -323,6 +333,8 @@ trait Chisel extends CrossSbtModule with HasScala2MacroAnno with HasScalaPlugin 
   def compileMvnDeps = Seq(v.scalatest)
 
   object test extends CrossSbtTests with TestModule.ScalaTest with ScalafmtModule {
+    override def moduleDeps = super.moduleDeps ++ Seq(separateCompilationTests(crossScalaVersion))
+
     def mvnDeps = Seq(v.scalatest, v.scalacheck) ++
       (if (v.isScala3(crossScalaVersion)) Seq(v.scala3Staging(_scalaVersion)) else Nil)
 

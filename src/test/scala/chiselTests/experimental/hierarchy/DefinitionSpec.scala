@@ -690,6 +690,15 @@ class DefinitionSpec extends AnyFunSpec with Matchers with FileCheck {
       }
       ChiselStage.emitCHIRRTL(new Top) should include("module Foo :")
     }
+    it("(3.t): should expose public overridden constructor vals in separate compilation units") {
+      class Top extends Module {
+        val definition = Definition(new PublicConstructorVal(1))
+        definition.x should be(1)
+        val instance = Instance(definition)
+        instance.x should be(1)
+      }
+      ChiselStage.emitCHIRRTL(new Top) should include("module PublicConstructorVal :")
+    }
   }
   describe("(4): toDefinition") {
     it("(4.a): should work on modules") {
