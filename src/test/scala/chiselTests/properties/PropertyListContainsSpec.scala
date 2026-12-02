@@ -200,20 +200,7 @@ class PropertyListContainsSpec extends AnyFlatSpec with Matchers with FileCheck 
     """)
   }
 
-  // TODO: Restore this success smoke test once firtool supports list_contains with class and domain references.
-  it should "fail to emit SystemVerilog when firtool does not support reference list_contains" in {
-    val exception = intercept[RuntimeException] {
-      ChiselStage.emitSystemVerilog(new ReferenceContainsModule)
-    }
-    exception.getMessage should include("list_contains does not support elements of type")
-  }
-
   it should "compile with firtool" in {
-    ChiselStage.emitSystemVerilog(new RawModule {
-      val names = IO(Input(Property[Seq[String]]()))
-      val target = IO(Input(Property[String]()))
-      val found = IO(Output(Property[Boolean]()))
-      found := names.contains(target)
-    })
+    ChiselStage.emitSystemVerilog(new ReferenceContainsModule)
   }
 }
