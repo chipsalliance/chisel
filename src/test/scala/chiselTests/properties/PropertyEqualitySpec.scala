@@ -72,17 +72,14 @@ class PropertyEqualitySpec extends AnyFlatSpec with Matchers with FileCheck {
 
   private class ReferenceEqualityModule extends RawModule {
     val foo = Definition(new Class)
-    val bar = Definition(new Class)
     val a = IO(Input(foo.getPropertyType))
-    val b = IO(Input(bar.getPropertyType))
+    val b = IO(Input(foo.getPropertyType))
     val ref = IO(Input(Property[AnyClassType]()))
     val sameClass = IO(Output(Property[Boolean]()))
-    val differentClasses = IO(Output(Property[Boolean]()))
     val instAny = IO(Output(Property[Boolean]()))
     val anyInst = IO(Output(Property[Boolean]()))
     val anyAny = IO(Output(Property[Boolean]()))
-    sameClass := a === a
-    differentClasses := a === b
+    sameClass := a === b
     instAny := a === ref
     anyInst := ref === a
     anyAny := ref === ref
@@ -92,11 +89,8 @@ class PropertyEqualitySpec extends AnyFlatSpec with Matchers with FileCheck {
     ChiselStage
       .emitCHIRRTL(new ReferenceEqualityModule)
       .fileCheck() {
-        """|CHECK: propassign [[SAME_CLASS:[^,]+]], prop_eq(a, a)
+        """|CHECK: propassign [[SAME_CLASS:[^,]+]], prop_eq(a, b)
            |CHECK: propassign sameClass, [[SAME_CLASS]]
-           |
-           |CHECK: propassign [[DIFFERENT_CLASSES:[^,]+]], prop_eq(a, b)
-           |CHECK: propassign differentClasses, [[DIFFERENT_CLASSES]]
            |
            |CHECK: propassign [[INST_ANY:[^,]+]], prop_eq(a, ref)
            |CHECK: propassign instAny, [[INST_ANY]]
@@ -111,11 +105,33 @@ class PropertyEqualitySpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   // TODO: Restore this success smoke test once firtool is bumped to support reference equality.
+  // The spec allows Inst and AnyRef, but the pinned firtool still rejects them. Check its
+  // diagnostic below so an unrelated failure doesn't pass this test.
   it should "fail to emit SystemVerilog when firtool does not support reference equality" in {
     val exception = intercept[RuntimeException] {
       ChiselStage.emitSystemVerilog(new ReferenceEqualityModule)
     }
     exception.getMessage should include("lhs of prop_eq must be String, Bool, or Integer type")
+  }
+
+  private class Foo extends Class
+  private class Bar extends Class
+
+  it should "reject comparisons between different class types" in {
+    val exception = intercept[ChiselException] {
+      ChiselStage.emitCHIRRTL(
+        new RawModule {
+          private val foo = Definition(new Foo)
+          private val bar = Definition(new Bar)
+          val a = IO(Input(foo.getPropertyType))
+          val b = IO(Input(bar.getPropertyType))
+          val eq = IO(Output(Property[Boolean]()))
+          eq := a === b
+        },
+        Array("--throw-on-first-error")
+      )
+    }
+    exception.getMessage should include("prop_eq class types must match, but got Inst<Foo> and Inst<Bar>")
   }
 
   it should "reject reference/scalar comparisons" in {
