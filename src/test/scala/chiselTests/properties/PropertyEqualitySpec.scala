@@ -104,14 +104,8 @@ class PropertyEqualitySpec extends AnyFlatSpec with Matchers with FileCheck {
       }
   }
 
-  // TODO: Restore this success smoke test once firtool is bumped to support reference equality.
-  // The spec allows Inst and AnyRef, but the pinned firtool still rejects them. Check its
-  // diagnostic below so an unrelated failure doesn't pass this test.
-  it should "fail to emit SystemVerilog when firtool does not support reference equality" in {
-    val exception = intercept[RuntimeException] {
-      ChiselStage.emitSystemVerilog(new ReferenceEqualityModule)
-    }
-    exception.getMessage should include("lhs of prop_eq must be String, Bool, or Integer type")
+  it should "compile reference equality with firtool" in {
+    ChiselStage.emitSystemVerilog(new ReferenceEqualityModule)
   }
 
   private class Foo extends Class
