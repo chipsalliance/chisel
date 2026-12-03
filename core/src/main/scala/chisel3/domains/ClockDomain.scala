@@ -15,12 +15,7 @@ import chisel3.properties.{Path, Property, Registry}
   * asynchronous signals or static signals (like strap pins).
   *
   * The `clockGate` field is a registry of paths to clock-gate instances associated
-  * with this domain. Each newly created domain has its own initially empty registry.
-  * For example, given a clock domain `clkDomain` and a clock-gate module instance
-  * `gate`, add the instance with:
-  * {{{
-  * clkDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
-  * }}}
+  * with this domain.
   */
 object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
 

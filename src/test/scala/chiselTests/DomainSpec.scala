@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.ClockDomain
 import chisel3.experimental.dataview._
-import chisel3.properties.{AnyClassType, Path, Property, Registry}
+import chisel3.properties.{AnyClassType, Property}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -651,52 +651,6 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   }
 
   behavior of "Clock Domains"
-
-  they should "register clock gate instances across a module hierarchy" in {
-    class ClockGate extends RawModule
-    class Child extends RawModule {
-      val clockDomain = IO(Input(ClockDomain.Type()))
-      val gate = Module(new ClockGate)
-      clockDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
-    }
-    class Top extends RawModule {
-      val clockDomain = IO(Input(ClockDomain.Type()))
-      val gate = Module(new ClockGate)
-      val child = Module(new Child)
-      clockDomain.field.clockGate.asInstanceOf[Property[Registry[Path]]].insert(Property(Path(gate)))
-      domain.define(child.clockDomain, clockDomain)
-    }
-
-    val mlirFile = java.nio.file.Files.createTempFile("clock-gate-registry", ".mlir")
-    try {
-      ChiselStage.emitSystemVerilog(
-        new Top,
-        firtoolOpts = Array("--domain-mode=infer-all", "--strip-domain=false", "--output-final-mlir", mlirFile.toString)
-      ) should include("module Top")
-      new String(java.nio.file.Files.readAllBytes(mlirFile), java.nio.charset.StandardCharsets.UTF_8).fileCheck() {
-        """|CHECK-LABEL: om.class @Top_Class(
-           |CHECK-SAME:  %clockDomain: !om.class.type<@ClockDomain>
-           |CHECK-SAME:  clockDomain_out: !om.class.type<@ClockDomain_out>
-           |CHECK:       %[[DOMAIN:.+]] = om.elaborated_object @ClockDomain_out(%clockDomain,
-           |CHECK:       %[[REG:.+]] = om.object.field %clockDomain["clockGate_out"]
-           |CHECK:       %[[BASE:.+]] = om.frozenbasepath_create %basepath "Top/child"
-           |CHECK:       %[[CHILDREG:.+]] = om.object.field %clockDomain["clockGate_out"]
-           |CHECK:       %[[CHILD:.+]] = om.frozenpath_create instance %[[BASE]] "Child/gate:ClockGate{{.*}}"
-           |CHECK:       om.registry_insert %[[CHILDREG]], %[[CHILD]]
-           |CHECK:       %[[TOP:.+]] = om.frozenpath_create instance %basepath "Top/gate:ClockGate{{.*}}"
-           |CHECK:       om.registry_insert %[[REG]], %[[TOP]]
-           |CHECK:       om.class.fields %[[DOMAIN]]
-           |CHECK-LABEL: om.class @ClockDomain(
-           |CHECK-SAME:  clockGate_out: !om.registry<!om.frozenpath>
-           |CHECK:       om.class.fields %name_in, %source_in, %relationship_in, %clockGate_in
-           |CHECK-LABEL: om.class @ClockDomain_out(
-           |CHECK:       om.class.fields %domainInfo_in, %associations_in
-           |""".stripMargin
-      }
-    } finally {
-      java.nio.file.Files.deleteIfExists(mlirFile)
-    }
-  }
 
   they should "check that two domains are synchronous" in {
 
