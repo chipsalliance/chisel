@@ -325,6 +325,8 @@ private[chisel3] object ir {
 
   case class DefWire(sourceInfo: SourceInfo, id: Data) extends Definition
 
+  case class DefRegistry(sourceInfo: SourceInfo, id: Property[_]) extends Definition
+
   case class DefReg(sourceInfo: SourceInfo, id: Data, clock: Arg) extends Definition
 
   case class DefRegInit(sourceInfo: SourceInfo, id: Data, clock: Arg, reset: Arg, init: Arg) extends Definition
@@ -483,6 +485,7 @@ private[chisel3] object ir {
   case class Connect(sourceInfo: SourceInfo, loc: Arg, exp: Arg) extends Command
   case class PropAssign(sourceInfo: SourceInfo, loc: Node, exp: Arg) extends Command
   case class PropertyAssert(sourceInfo: SourceInfo, condition: Arg, message: Arg) extends Command
+  case class RegistryInsert(sourceInfo: SourceInfo, registry: Arg, element: Arg) extends Command
   case class Attach(sourceInfo: SourceInfo, locs: Seq[Node]) extends Command
   case class Stop(id: stop.Stop, sourceInfo: SourceInfo, clock: Arg, ret: Int) extends Definition
 
