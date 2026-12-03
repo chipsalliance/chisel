@@ -104,7 +104,6 @@ class PropertyEqualitySpec extends AnyFlatSpec with Matchers with FileCheck {
       }
   }
 
-
   it should "compile reference equality with firtool" in {
     ChiselStage.emitSystemVerilog(new ReferenceEqualityModule)
   }
