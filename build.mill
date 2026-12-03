@@ -299,6 +299,16 @@ object circt extends Module {
   }
 
   def binDir = Task(installDir() / "bin")
+
+  /** Point Arcilator-backed test JVMs at the executable in the downloaded CIRCT bundle. */
+  def arcilatorTestEnv = Task {
+    val env = Task.ctx().env
+    if (env.get("CHISELSIM_SIMULATOR").contains("arcilator") && !env.contains("ARCILATOR_PATH")) {
+      Map("ARCILATOR_PATH" -> (binDir() / "arcilator").toString)
+    } else {
+      Map.empty[String, String]
+    }
+  }
 }
 
 // TODO: move chisel src to subfolder once we have dropped sbt flow
@@ -358,7 +368,7 @@ trait Chisel extends CrossSbtModule with HasScala2MacroAnno with HasScalaPlugin 
         "CHISELSIM_LIBS" -> s"linkLibA=${libs(0)}",
         // Also pass in a full path to test the `libraryPaths` setting:
         "LINKLIBC_FULL_PATH" -> libs(2).toString
-      )
+      ) ++ circt.arcilatorTestEnv()
     }
 
     // Pass one of the pre-compiled shared libraries to the simulator via a JVM

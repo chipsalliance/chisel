@@ -35,6 +35,10 @@ trait Svsim extends ChiselCrossModule with HasCommonOptions with ScalafmtModule 
 
   object test extends SbtTests with TestModule.ScalaTest with ScalafmtModule {
     def mvnDeps = Seq(v.scalatest, v.scalacheck)
+
+    override def forkEnv = Task {
+      super.forkEnv() ++ circt.arcilatorTestEnv()
+    }
   }
 
   def clangFormatConfig = Task.Source {

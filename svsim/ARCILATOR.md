@@ -61,10 +61,12 @@ test(new MyModule)
 Alternatively, override `ChiselScalatestTester.simulator` to select arcilator for
 all tests in a suite.
 
-The backend finds the executable via `ARCILATOR_PATH`, then `PATH`, then
-`firtool-1.163.0/bin/arcilator` relative to the project root
-(`svsim.Workspace.getProjectRootOrCwd`). `ARCILATOR_PATH` is the path to the
-executable, not the bundle directory. It uses `circt-verilog`, `circt-opt`,
+Mill sets `ARCILATOR_PATH` to the `arcilator` executable in its downloaded CIRCT
+bundle for Chisel and svsim test JVMs when `CHISELSIM_SIMULATOR=arcilator`, so no
+manual `PATH` setup is needed. The backend otherwise finds the executable via
+`ARCILATOR_PATH`, then `PATH`, then `firtool-1.163.0/bin/arcilator` relative to
+the project root (`svsim.Workspace.getProjectRootOrCwd`). `ARCILATOR_PATH` is
+the path to the executable, not the bundle directory. It uses `circt-verilog`, `circt-opt`,
 `llc`, `llvm-config`, the Arc runtime archive, and headers from the same bundle.
 A C++17 compiler (`CXX`, default `clang++`) is required. Compilation and native
 bridge generation are implemented in Scala; the replay Makefile invokes the
