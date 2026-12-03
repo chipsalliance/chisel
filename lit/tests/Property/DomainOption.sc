@@ -1,6 +1,4 @@
 // RUN: scala-cli --server=false --java-home=%JAVAHOME --extra-jars=%RUNCLASSPATH --scala-version=%SCALAVERSION --scala-option="-Xplugin:%SCALAPLUGINJARS" %s
-// XFAIL: *
-// TODO: Remove XFAIL once the bundled firtool supports property options.
 
 import chisel3._
 import chisel3.domain.{Domain, Field}
