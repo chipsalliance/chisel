@@ -176,6 +176,7 @@ class TraceSpec {
 class ChiselStageSpec extends AnyFunSpec with Matchers with chiselTests.LogUtils with FileCheck {
 
   private val baseDir = os.pwd / "test_run_dir" / this.getClass.getSimpleName
+  private val resolverPathCheck = "Checking chisel.firtool.path and CHISEL_FIRTOOL_PATH for firtool"
 
   describe("ChiselStage") {
 
@@ -417,17 +418,16 @@ class ChiselStageSpec extends AnyFunSpec with Matchers with chiselTests.LogUtils
         targetDir.toString
       )
       val annos = Seq(ChiselGeneratorAnnotation(() => new ChiselStageSpec.Foo))
-      val msg = "Checking CHISEL_FIRTOOL_PATH for firtool"
-      // By default it should NOT show anything
-      val (log1, _) = grabLog {
+      // Capture stdout without supplying the logger scope that execute must establish.
+      val (defaultLog, _, _) = grabStdOutErr {
         (new ChiselStage).execute(args, annos)
       }
-      log1 shouldNot include(msg)
+      defaultLog shouldNot include(resolverPathCheck)
 
-      val (log2, _) = grabLog {
+      val (debugLog, _, _) = grabStdOutErr {
         (new ChiselStage).execute(args ++ Array("--log-level", "debug"), annos)
       }
-      log2 should include(msg)
+      debugLog should include(resolverPathCheck)
     }
 
     it("should support --log-level") {
@@ -716,6 +716,22 @@ class ChiselStageSpec extends AnyFunSpec with Matchers with chiselTests.LogUtils
       }
       val version = chisel3.BuildInfo.firtoolVersion.getOrElse("<unknown>")
       e.getMessage should include(s"firtool version $version")
+      val resolvedVersion = firtoolresolver.Resolve(version).toOption.get.version
+      if (resolvedVersion != version) {
+        e.getMessage should include(s"Using firtool version $resolvedVersion.")
+      } else {
+        e.getMessage shouldNot include("Using firtool version")
+      }
+    }
+
+    it("should explain how to correct a missing explicit firtool binary") {
+      val missingBinary = (os.temp.dir() / "missing-firtool").toString
+      val e = intercept[java.lang.Exception] {
+        ChiselStage.emitSystemVerilog(new ChiselStageSpec.Foo, Array("--firtool-binary-path", missingBinary))
+      }
+      e.getMessage should include("--firtool-binary-path")
+      e.getMessage should include("remove the option")
+      e.getMessage should include(missingBinary)
     }
 
     it("should properly report Builder.errors even if there is a later Exception") {
@@ -1284,18 +1300,16 @@ class ChiselStageSpec extends AnyFunSpec with Matchers with chiselTests.LogUtils
     }
 
     it("should forward firtool-resolver logging under log-level debug") {
-      // By default it should NOT show anything
-      val (log1, _) = grabLog {
+      // Capture stdout without creating a logger scope: the helper must establish its own.
+      val (defaultLog, _, _) = grabStdOutErr {
         ChiselStage.emitSystemVerilog(new ChiselStageSpec.Foo)
       }
-      log1 shouldNot include("Checking CHISEL_FIRTOOL_PATH for firtool")
+      defaultLog shouldNot include(resolverPathCheck)
 
-      // circt.stage.ChiselStage does not currently accept --log-level so we have to use testing
-      // APIs to set the level
-      val (log2, _) = grabLog {
-        ChiselStage.emitSystemVerilog(new ChiselStageSpec.Foo, args = Array("--log-level", "debug"))
+      val (debugLog, _, _) = grabStdOutErr {
+        ChiselStage.emitSystemVerilog(new ChiselStageSpec.Foo, args = Array("-ll", "debug"))
       }
-      log2 should include("Checking CHISEL_FIRTOOL_PATH for firtool")
+      debugLog should include(resolverPathCheck)
     }
 
     it("should support --log-level") {
@@ -1410,7 +1424,9 @@ class ChiselStageSpec extends AnyFunSpec with Matchers with chiselTests.LogUtils
       info("The exception includes a useful error message")
       val message = exception.getMessage
       message should include("Cannot run program \"potato\"")
-      message should include("Chisel requires firtool, the MLIR-based FIRRTL Compiler (MFC), to generate Verilog.")
+      message should include(
+        "Point --firtool-binary-path to a firtool executable, or remove the option to let Chisel resolve firtool."
+      )
 
       info("The exception should not contain a stack trace")
       exception.getStackTrace should be(Array.empty[StackTraceElement])

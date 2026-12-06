@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.ClockDomain
 import chisel3.experimental.dataview._
-import chisel3.properties.Property
+import chisel3.properties.{AnyClassType, Property}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -362,6 +362,46 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   it should "compile list-valued domains to SystemVerilog" in {
     ChiselStage.emitSystemVerilog(new ListDomainModule, firtoolOpts = Array("--domain-mode=infer-all")) should include(
       "module ListDomainModule"
+    )
+  }
+
+  private object OptionalReferenceDomain extends Domain {
+    override def fields = Seq("source" -> Field.Option(Field.AnyRef))
+    def apply(source: Property[_]): domain.Type = super.apply(source)
+  }
+
+  it should "support optional domain references" in {
+    ChiselStage.emitCHIRRTL {
+      new RawModule {
+        val sourceDomain = IO(Input(ClockDomain.Type()))
+        val optionalSource = IO(Output(Property[Option[AnyClassType]]()))
+
+        private val sourceRef = sourceDomain.asAnyClassType
+        private val instance = OptionalReferenceDomain(Property(Option(sourceRef)))
+
+        optionalSource := instance.field.source
+      }
+    }.fileCheck() {
+      """|CHECK:      domain OptionalReferenceDomain :
+         |CHECK-NEXT:   source : Option<AnyRef>{{$}}
+         |CHECK:        output optionalSource : Option<AnyRef>
+         |CHECK:        propassign [[sourceRef:.+]], sourceDomain
+         |CHECK-NEXT:   domain [[instance:.+]] of OptionalReferenceDomain(Option<AnyRef>([[sourceRef]]))
+         |CHECK-NEXT:   propassign optionalSource, [[instance]].source
+         |""".stripMargin
+    }
+  }
+
+  it should "reject an option field with the wrong element type" in {
+    intercept[ChiselException] {
+      ChiselStage.elaborate(
+        new RawModule {
+          OptionalReferenceDomain(Property[Option[Int]](None))
+        },
+        Array("--throw-on-first-error")
+      )
+    }.getMessage should include(
+      "field 'source' expects Property[Option[AnyClassType]] but got Property[Option<Integer>]"
     )
   }
 

@@ -90,7 +90,7 @@ object v extends Module {
   val jmhVersion = "1.37"
   val osLib = mvn"com.lihaoyi::os-lib:0.10.7" // 0.11 requires Java 11
   val upickle = mvn"com.lihaoyi::upickle:3.3.1" // upickle 4.0 requires Scala 3.4 (we target Scala 3.3 LTS)
-  val firtoolResolver = mvn"org.chipsalliance::firtool-resolver:2.1.1"
+  val firtoolResolver = mvn"org.chipsalliance::firtool-resolver:2.2.0"
   val scalatest = mvn"org.scalatest::scalatest:3.2.20"
   val scalacheck = mvn"org.scalatestplus::scalacheck-1-18:3.2.19.0"
   val json4s = mvn"io.github.json4s::json4s-native:4.1.0"
@@ -304,6 +304,16 @@ object circt extends Module {
 // TODO: move chisel src to subfolder once we have dropped sbt flow
 object chisel extends Cross[Chisel](v.scalaCrossVersions)
 
+object separateCompilationTests extends Cross[SeparateCompilationTests](v.scalaCrossVersions)
+
+trait SeparateCompilationTests
+    extends ChiselCrossModule
+    with HasScala2MacroAnno
+    with HasScalaPlugin
+    with ScalafmtModule {
+  override def moduleDeps = Seq(chisel(crossScalaVersion))
+}
+
 trait Chisel extends CrossSbtModule with HasScala2MacroAnno with HasScalaPlugin with ScalafmtModule {
 
   override def moduleDir = super.moduleDir / os.up
@@ -323,6 +333,8 @@ trait Chisel extends CrossSbtModule with HasScala2MacroAnno with HasScalaPlugin 
   def compileMvnDeps = Seq(v.scalatest)
 
   object test extends CrossSbtTests with TestModule.ScalaTest with ScalafmtModule {
+    override def moduleDeps = super.moduleDeps ++ Seq(separateCompilationTests(crossScalaVersion))
+
     def mvnDeps = Seq(v.scalatest, v.scalacheck) ++
       (if (v.isScala3(crossScalaVersion)) Seq(v.scala3Staging(_scalaVersion)) else Nil)
 

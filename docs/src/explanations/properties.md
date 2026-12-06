@@ -42,7 +42,8 @@ The following are legal `Property` types:
 * `Property[BigInt]`
 * `Property[String]`
 * `Property[Boolean]`
-* `Property[Seq[A]]` (where `A` is itself a `Property`)
+* `Property[Seq[A]]` (where `A` is a supported property type)
+* `Property[Option[A]]` (where `A` is a supported property type)
 
 ## Using Properties
 
@@ -115,11 +116,55 @@ class SequenceExample extends RawModule {
 }
 ```
 
+### Property Options
+
+Option properties can be used in ports, constructed as values, and connected
+like other properties:
+
+```scala mdoc:silent
+class OptionExample extends RawModule {
+  val input = IO(Input(Property[Int]()))
+  val empty = IO(Output(Property[Option[Int]]()))
+  val populated = IO(Output(Property[Option[Int]]()))
+  val fromProperty = IO(Output(Property[Option[Int]]()))
+
+  empty := Property[Option[Int]](None)
+  populated := Property(Option(123))
+  fromProperty := Property(Option(input))
+}
+```
+
 ### Property Expressions
 
 Expressions can be built out of `Property` values for certain `Property` types.
 This is useful for expressing design intent that is parameterized by input
 `Property` values.
+
+#### Property Equality
+
+The `===` operator compares two properties and returns a `Property[Boolean]`.
+It supports integer (`Int`, `Long`, and `BigInt`), string, and boolean properties
+of the same Scala type.
+
+Object references also support `===`, but compare **referential identity** (or
+"pointer" equality), not the values of an object's fields. Class-specific
+references (`Inst<ClassName>` in FIRRTL) and `Property[AnyClassType]` references
+(`AnyRef` in FIRRTL) may be compared in either order. When both references are
+class-specific, they must refer to the same class. Assignment of references and
+conversion to `AnyRef` preserve object identity.
+
+```scala mdoc:silent
+class ReferenceEqualityExample extends RawModule {
+  import chisel3.properties.{AnyClassType, Class}
+  import chisel3.experimental.hierarchy.Definition
+
+  val cls = Definition(new Class)
+  val a = IO(Input(cls.getPropertyType))
+  val b = IO(Input(Property[AnyClassType]()))
+  val sameObject = IO(Output(Property[Boolean]()))
+  sameObject := a === b
+}
+```
 
 #### Integer Arithmetic
 
@@ -202,6 +247,20 @@ class SequenceContainsExample extends RawModule {
   val target = IO(Input(Property[String]()))
   val found = IO(Output(Property[Boolean]()))
   found := names.contains(target)
+}
+```
+
+#### Option Operations
+
+The `getOrElse` operation returns the value in an option property, or a default
+when it is empty. The default must have the same `Property` type as the option's
+element. For example:
+
+```scala mdoc:silent
+class OptionOperationExample extends RawModule {
+  val inPort = IO(Input(Property[Option[Int]]()))
+  val outPort = IO(Output(Property[Int]()))
+  outPort := inPort.getOrElse(Property(42))
 }
 ```
 

@@ -80,6 +80,17 @@ private[chisel3] class SeqPropertyType[A, F[A] <: Seq[A], PT <: PropertyType[A]]
     value.map(v => tpe.convertUnderlying(v, info))
 }
 
+private[chisel3] class OptionPropertyType[A, PT <: PropertyType[A]](val tpe: PT) extends PropertyType[Option[A]] {
+  type Type = Option[tpe.Type]
+  override def getPropertyType(): fir.PropertyType = fir.OptionPropertyType(tpe.getPropertyType())
+
+  type Underlying = Option[tpe.Underlying]
+  override def convert(value: Underlying, ctx: ir.Component, info: SourceInfo): fir.Expression =
+    fir.OptionPropertyValue(tpe.getPropertyType(), value.map(tpe.convert(_, ctx, info)))
+  override def convertUnderlying(value: Option[A], info: SourceInfo): Underlying =
+    value.map(tpe.convertUnderlying(_, info))
+}
+
 /** This contains recursive versions of Seq PropertyTypes. These instances need be lower priority to prevent ambiguous implicit errors with the non-recursive versions.
   */
 private[chisel3] trait LowPriorityPropertyTypeInstances {
@@ -87,6 +98,11 @@ private[chisel3] trait LowPriorityPropertyTypeInstances {
     implicit tpe: RecursivePropertyType[A]
   ): SeqPropertyType[A, F, tpe.type] with RecursivePropertyType[F[A]] =
     new SeqPropertyType[A, F, tpe.type](tpe) with RecursivePropertyType[F[A]]
+
+  implicit def optionPropertyTypeInstance[A](
+    implicit tpe: RecursivePropertyType[A]
+  ): OptionPropertyType[A, tpe.type] with RecursivePropertyType[Option[A]] =
+    new OptionPropertyType[A, tpe.type](tpe) with RecursivePropertyType[Option[A]]
 }
 
 private[chisel3] abstract class ClassTypePropertyType[T](val classType: fir.PropertyType)
@@ -203,6 +219,10 @@ private[chisel3] object PropertyType extends LowPriorityPropertyTypeInstances {
     implicit tpe: PropertyType[A]
   ): SeqPropertyType[A, F, tpe.type] =
     new SeqPropertyType[A, F, tpe.type](tpe)
+
+  implicit def recursiveOptionPropertyTypeInstance[A](
+    implicit tpe: PropertyType[A]
+  ): OptionPropertyType[A, tpe.type] = new OptionPropertyType[A, tpe.type](tpe)
 }
 
 /** Property is the base type for all properties.
@@ -400,7 +420,21 @@ sealed trait Property[T] extends Element { self =>
     PropertyBooleanOps.assert(this.asInstanceOf[Property[Boolean]], Property[String](message))
   }
 
+  /** Return the contained property value, or the default when this option is empty.
+    *
+    * The default must have the same FIRRTL type as the option's element type.
+    */
+  final def getOrElse[U](default: Property[U])(
+    implicit ev: T =:= Option[U],
+    sourceInfo:  SourceInfo
+  ): Property[U] = PropertyExpressionHelpers.optionGetOrElse(this, default)
+
   /** Check whether a sequence property contains a property value.
+    *
+    * This uses the equality semantics of `===`, including referential identity
+    * for Class and AnyClass properties. The search value must have the same
+    * type as the sequence elements, except that AnyClass sequences also accept
+    * Class references.
     *
     * @param that the property value to search for
     * @return Property[Boolean] indicating whether the sequence contains the value
@@ -412,9 +446,31 @@ sealed trait Property[T] extends Element { self =>
     ev.contains(this, that)
   }
 
+  /** Check whether an AnyClass sequence contains a domain reference.
+    *
+    * This uses referential equality. Class-specific sequences do not accept
+    * domain references.
+    *
+    * @param that the domain reference to search for
+    * @return Property[Boolean] indicating whether the sequence contains the reference
+    */
+  final def contains(that: domain.Type)(
+    implicit ev: PropertySequenceContainsOps[T, chisel3.properties.ClassType],
+    sourceInfo:  SourceInfo
+  ): Property[Boolean] = {
+    PropertySequenceContainsOps.containsDomain(this, that)
+  }
+
   /** Property equality comparison
     *
-    * Compares two properties of the same type and returns a Property[Boolean].
+    * Compares two properties and returns a Property[Boolean].  Integer, string,
+    * and boolean properties are compared by value.  Class or AnyClass
+    * properties are compared by reference, looking through intermediary
+    * assignments.
+    *
+    * Integer, string, and boolean equality must have exactly the same type.
+    * Class-specific references must refer to the same class, but may be compared
+    * to AnyClass references in either order.
     *
     * @param that the property to compare with
     * @return Property[Boolean] indicating whether the two properties are equal
@@ -571,12 +627,33 @@ private object PropertyExpressionHelpers {
     wire.asInstanceOf[Property[T]]
   }
 
+  def optionGetOrElse[T](option: Property[_], default: Property[T])(
+    implicit sourceInfo: SourceInfo
+  ): Property[T] = {
+    val elementType = option.getPropertyType match {
+      case fir.OptionPropertyType(elementType) => elementType
+      case other =>
+        Builder.exception(
+          s"Internal Error! option_get_or_else expected an option property, got ${other.serialize}"
+        )
+    }
+    if (default.getPropertyType != elementType) {
+      Builder.exception(
+        s"option_get_or_else default type ${default.getPropertyType.serialize} does not match option element type ${elementType.serialize}"
+      )
+    }
+    val wire = createPropertyWire(default)
+    val expression = ir.PropExpr(sourceInfo, elementType, fir.OptionGetOrElseOp, List(option.ref, default.ref))
+    Builder.pushCommand(ir.PropAssign(sourceInfo, wire.lref, expression))
+    wire
+  }
+
   // Helper function for comparison operations that return Property[Boolean].
-  def cmpOp[L, R](
+  def cmpOp[L](
     sourceInfo: SourceInfo,
     op:         fir.PropPrimOp,
     lhs:        Property[L],
-    rhs:        Property[R]
+    rhs:        Element
   ): Property[Boolean] = {
     implicit val info = sourceInfo
 
@@ -749,10 +826,33 @@ sealed trait PropertySequenceContainsOps[T, U] {
 object PropertySequenceContainsOps {
   import PropertyExpressionHelpers._
 
+  private[chisel3] def containsDomain[S](lhs: Property[S], rhs: domain.Type)(
+    implicit sourceInfo: SourceInfo
+  ): Property[Boolean] = {
+    lhs.getPropertyType match {
+      case fir.SequencePropertyType(fir.AnyRefPropertyType) => ()
+      case fir.SequencePropertyType(elementType) =>
+        Builder.exception(
+          s"list_contains with a domain reference requires list element type AnyRef, but got ${elementType.serialize}"
+        )
+      case _ => ()
+    }
+    cmpOp(sourceInfo, fir.ListContainsOp, lhs, rhs)
+  }
+
   private def sequenceContainsOps[S, U](implicit equality: PropertyEqualityOps[Property[U]]) =
     new PropertySequenceContainsOps[S, U] {
-      def contains(lhs: Property[S], rhs: Property[U])(implicit sourceInfo: SourceInfo): Property[Boolean] =
+      def contains(lhs: Property[S], rhs: Property[U])(implicit sourceInfo: SourceInfo): Property[Boolean] = {
+        (lhs.getPropertyType, rhs.getPropertyType) match {
+          case (fir.SequencePropertyType(fir.AnyRefPropertyType), _: fir.ClassPropertyType) => ()
+          case (fir.SequencePropertyType(elementType), searchType) if elementType != searchType =>
+            Builder.exception(
+              s"list_contains element type ${searchType.serialize} does not match list element type ${elementType.serialize}"
+            )
+          case _ => ()
+        }
         cmpOp(sourceInfo, fir.ListContainsOp, lhs, rhs)
+      }
     }
 
   implicit def seqContainsOps[U](
@@ -799,6 +899,23 @@ sealed trait PropertyEqualityOps[T] {
 
 object PropertyEqualityOps {
   import PropertyExpressionHelpers._
+
+  // Inst and AnyRef properties both use ClassType as their Scala type parameter.
+  implicit val classEqualityOps: PropertyEqualityOps[Property[ClassType]] =
+    new PropertyEqualityOps[Property[ClassType]] {
+      def propEq(lhs: Property[ClassType], rhs: Property[ClassType])(
+        implicit sourceInfo: SourceInfo
+      ): Property[Boolean] = {
+        (lhs.getPropertyType, rhs.getPropertyType) match {
+          case (lhsType: fir.ClassPropertyType, rhsType: fir.ClassPropertyType) if lhsType != rhsType =>
+            Builder.exception(
+              s"prop_eq class types must match, but got ${lhsType.serialize} and ${rhsType.serialize}"
+            )
+          case _ => ()
+        }
+        cmpOp(sourceInfo, fir.PropEqOp, lhs, rhs)
+      }
+    }
 
   // Type class instances for Property equality operations.
   implicit val boolEqualityOps: PropertyEqualityOps[Property[Boolean]] =

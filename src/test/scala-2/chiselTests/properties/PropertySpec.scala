@@ -454,6 +454,7 @@ class PropertySpec extends AnyFlatSpec with Matchers with FileCheck {
     assertTypeError("Property[Property[Property[Int]]]()")
     assertTypeError("Property[Property[Seq[Property[Int]]]]()")
     assertTypeError("Property[Property[Seq[Property[Seq[Property[Int]]]]]]()")
+    assertTypeError("Property[Option[Property[Property[Int]]]]()")
   }
 
   it should "be supported as a field of a Bundle" in {
@@ -771,6 +772,88 @@ class PropertySpec extends AnyFlatSpec with Matchers with FileCheck {
       port.isLit shouldBe false
       lit.isLit shouldBe true
     })
+  }
+
+  behavior.of("Property options")
+
+  it should "emit option values and getOrElse" in {
+    ChiselStage
+      .emitCHIRRTL(new RawModule {
+        val in = IO(Input(Property[Int]()))
+        val option = IO(Input(Property[Option[Int]]()))
+        val empty = IO(Output(Property[Option[Int]]()))
+        val populated = IO(Output(Property[Option[Int]]()))
+        val result = IO(Output(Property[Int]()))
+        empty := Property[Option[Int]](None)
+        populated := Property(Option(in))
+        result := option.getOrElse(Property(42))
+      })
+      .fileCheck() {
+        """|CHECK: output empty : Option<Integer>
+           |CHECK: propassign empty, Option<Integer>()
+           |CHECK: propassign populated, Option<Integer>(in)
+           |CHECK: propassign [[value:.+]], option_get_or_else(option, Integer(42))
+           |CHECK: propassign result, [[value]]
+           |""".stripMargin
+      }
+  }
+
+  it should "support nested option and list properties" in {
+    ChiselStage
+      .emitCHIRRTL(new RawModule {
+        val nested = IO(Output(Property[Option[Seq[Option[Int]]]]()))
+        nested := Property(Option(Seq(Option(1))))
+      })
+      .fileCheck() {
+        """|CHECK: output nested : Option<List<Option<Integer>>>
+           |CHECK: propassign nested, Option<List<Option<Integer>>>(List<Option<Integer>>(Option<Integer>(Integer(1))))
+           |""".stripMargin
+      }
+  }
+
+  it should "support optional object references" in {
+    ChiselStage
+      .emitCHIRRTL(new RawModule {
+        private val foo = ClassType.unsafeGetClassTypeByName("Foo")
+        val optionalObject = IO(Input(Property[Option[foo.Type]]()))
+        val objectDefault = IO(Input(Property[foo.Type]()))
+        val optionalRef = IO(Input(Property[Option[AnyClassType]]()))
+        val refDefault = IO(Input(Property[AnyClassType]()))
+        val populated = IO(Output(Property[Option[foo.Type]]()))
+        populated := Property(Option(objectDefault.as(foo)))
+        val objectResult = optionalObject.getOrElse(objectDefault)
+        val refResult = optionalRef.getOrElse(refDefault)
+      })
+      .fileCheck() {
+        """|CHECK: input optionalObject : Option<Inst<Foo>>
+           |CHECK: input optionalRef : Option<AnyRef>
+           |CHECK: propassign populated, Option<Inst<Foo>>(objectDefault)
+           |CHECK: wire objectResult : Inst<Foo>
+           |CHECK-NEXT: propassign objectResult, option_get_or_else(optionalObject, objectDefault)
+           |CHECK-NEXT: wire refResult : AnyRef
+           |CHECK-NEXT: propassign refResult, option_get_or_else(optionalRef, refDefault)
+           |""".stripMargin
+      }
+  }
+
+  it should "reject a default of the wrong class" in {
+    intercept[ChiselException] {
+      ChiselStage.emitCHIRRTL(
+        new RawModule {
+          private val foo = ClassType.unsafeGetClassTypeByName("Foo")
+          private val bar = ClassType.unsafeGetClassTypeByName("Bar")
+          val option = IO(Input(Property[Option[foo.Type]]()))
+          val default = IO(Input(Property[bar.Type]()))
+          option.getOrElse(default)
+        },
+        Array("--throw-on-first-error")
+      )
+    }.getMessage should include("default type Inst<Bar> does not match option element type Inst<Foo>")
+  }
+
+  it should "reject invalid getOrElse calls" in {
+    assertTypeError("Property[Int]().getOrElse(Property[Int]())")
+    assertTypeError("Property[Option[Int]]().getOrElse(Property[String]())")
   }
 
   behavior.of("PropertyArithmeticOps")
