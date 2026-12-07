@@ -2,40 +2,40 @@
 queue_rules:
 - name: 3.6.x merge queue
   queue_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - base=3.6.x
   - '#changes-requested-reviews-by=0'
   - label="Backport"
   - label!="DO NOT MERGE"
   - label!="bp-conflict"
   merge_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   draft_bot_account: chiselbot
   update_bot_account: chiselbot
   merge_bot_account: chiselbot
 - name: 5.x merge queue
   queue_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - base=5.x
   - '#changes-requested-reviews-by=0'
   - label="Backport"
   - label!="DO NOT MERGE"
   - label!="bp-conflict"
   merge_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   draft_bot_account: chiselbot
   update_bot_account: chiselbot
   merge_bot_account: chiselbot
 - name: 6.x merge queue
   queue_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - base=6.x
   - '#changes-requested-reviews-by=0'
   - label="Backport"
   - label!="DO NOT MERGE"
   - label!="bp-conflict"
   merge_conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   draft_bot_account: chiselbot
   update_bot_account: chiselbot
   merge_bot_account: chiselbot
@@ -102,7 +102,7 @@ pull_request_rules:
       - Backported
 - name: queue 3.6.x backport PRs
   conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - '#changes-requested-reviews-by=0'
   - base=3.6.x
   - label="Backport"
@@ -113,7 +113,7 @@ pull_request_rules:
       name: 3.6.x merge queue
 - name: queue 5.x backport PRs
   conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - '#changes-requested-reviews-by=0'
   - base=5.x
   - label="Backport"
@@ -124,7 +124,7 @@ pull_request_rules:
       name: 5.x merge queue
 - name: queue 6.x backport PRs
   conditions:
-  - status-success=all tests passed
+  - check-success=all tests passed
   - '#changes-requested-reviews-by=0'
   - base=6.x
   - label="Backport"
