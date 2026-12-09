@@ -13,9 +13,6 @@ import chisel3.properties.{AnyClassType, ClassType, Path, Property, Registry}
   * necessarily mean that signals associated with this domain share a clock or
   * will toggle in a predictable way.  I.e., this domain can be used to describe
   * asynchronous signals or static signals (like strap pins).
-  *
-  * The `clockGate` field is a registry of paths to clock-gate instances associated
-  * with this domain.
   */
 object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
 
@@ -116,7 +113,7 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     "name" -> Field.String,
     "source" -> Field.Option(Field.AnyRef),
     "relationship" -> Field.String,
-    "clockGate" -> Field.Registry(Field.Path)
+    "clockGates" -> Field.Registry(Field.Path)
   )
 
   /** Create a new root clock domain.
@@ -126,7 +123,12 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     * @param name the name of this domain
     */
   def apply(name: String): chisel3.domain.Type =
-    ClockDomain(Property(name), Property[Option[AnyClassType]](None), Relationship.Synchronous.toProperty, Registry[Path]())
+    ClockDomain(
+      Property(name),
+      Property[Option[AnyClassType]](None),
+      Relationship.Synchronous.toProperty,
+      Registry[Path]()
+    )
 
   /** Create a derived clock domain.
     *

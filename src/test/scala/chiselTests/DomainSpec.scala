@@ -51,7 +51,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     name : String
          |CHECK-NEXT:     source : Option<AnyRef>
          |CHECK-NEXT:     relationship : String
-         |CHECK-NEXT:     clockGate : Registry<Path>
+         |CHECK-NEXT:     clockGates : Registry<Path>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
