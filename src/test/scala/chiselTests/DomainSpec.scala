@@ -4,7 +4,7 @@ package chiselTests
 
 import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
-import chisel3.domains.ClockDomain
+import chisel3.domains.{ClockDomain, ResetDomain}
 import chisel3.experimental.dataview._
 import chisel3.properties.{AnyClassType, Property}
 import chisel3.testing.FileCheck
@@ -696,6 +696,56 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
     }.getMessage should include(
       "Clock domain 'A' (with relationship 'synchronous' to clock domain 'A') and clock domain 'B' (with relationship 'synchronous' to clock domain 'B') are not synchronously or rationally related to each other.  They must have the same clock domain source and a synchronous or rational relationship."
     )
+  }
+
+  behavior of "Reset Domains"
+
+  they should "allow for the creation of independent domains" in {
+    ChiselStage.emitCHIRRTL {
+      new RawModule {
+        val foo = ResetDomain("foo", synchronous = false)
+        val bar = ResetDomain("bar", synchronous = true)
+      }
+    }
+      .fileCheck() {
+        """|CHECK:      domain ResetDomain :
+           |CHECK-NEXT:   name : String
+           |CHECK-NEXT:   synchronous : Bool
+           |CHECK-NEXT:   ancestors : List<AnyRef>
+           |CHECK:      module {{.*}} :
+           |CHECK:        domain foo of ResetDomain(String("foo"), Bool(false), List<AnyRef>())
+           |CHECK-NEXT:   domain bar of ResetDomain(String("bar"), Bool(true), List<AnyRef>())
+           |""".stripMargin
+      }
+  }
+
+  they should "reject domains of another kind" in {
+    intercept[ChiselException] {
+      ChiselStage.elaborate(
+        new RawModule {
+          ResetDomain.resets(ClockDomain("clock"), ResetDomain("reset", synchronous = false))
+        },
+        Array("--throw-on-first-error")
+      )
+    }.getMessage should include("source must be a ResetDomain, but got a ClockDomain")
+
+    intercept[ChiselException] {
+      ChiselStage.elaborate(
+        new RawModule {
+          ResetDomain.resets(ResetDomain("reset", synchronous = false), ClockDomain("clock"))
+        },
+        Array("--throw-on-first-error")
+      )
+    }.getMessage should include("destination must be a ResetDomain, but got a ClockDomain")
+
+    intercept[ChiselException] {
+      ChiselStage.elaborate(
+        new RawModule {
+          ResetDomain.derived("derived", ClockDomain("clock"))
+        },
+        Array("--throw-on-first-error")
+      )
+    }.getMessage should include("parent must be a ResetDomain, but got a ClockDomain")
   }
 
 }
