@@ -31,7 +31,7 @@ object addAttribute {
     *
     *  }}}
     *
-    * @param target Chisel target. Must be Reg, Wire, or RawModule type.
+    * @param target The hardware [[chisel3.Data]] to annotate, such as a register or wire.
     * @param annoString attribute string to add to target.
     */
   def apply(target: Data, annoString: String): Unit = {
