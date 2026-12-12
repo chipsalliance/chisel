@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.{ClockDomain, ResetDomain}
 import chisel3.experimental.dataview._
-import chisel3.properties.{AnyClassType, Property}
+import chisel3.properties.{AnyClassType, Path, Property}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -51,6 +51,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     name : String
          |CHECK-NEXT:     source : Option<AnyRef>
          |CHECK-NEXT:     relationship : String
+         |CHECK-NEXT:     clockGates : Registry<Path>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
@@ -272,12 +273,18 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
 
   it should "allow instantiating a synchronous domain" in {
 
+    class ClockGate extends ExtModule
+
     class Foo extends RawModule {
       val A = IO(Input(ClockDomain.Type()))
       val B = IO(Output(ClockDomain.Type()))
 
       val b = ClockDomain.synchronous(A, "_1to4")
       domain.define(B, b)
+
+      val gate = Module(new ClockGate)
+      ClockDomain.addClockGate(b, Property(Path(gate)))
+      ClockDomain.addClockGate(A, Property(Path(gate)))
     }
 
     ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
@@ -288,10 +295,19 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   propassign [[name]], string_concat(A.name, String("_1to4"))
          |CHECK:   wire [[source:.+]] : AnyRef
          |CHECK:   propassign [[source]], A
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("synchronous"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("synchronous"), [[gates]])
          |CHECK:   domain_define B = [[b]]
+         |CHECK:   inst gate of ClockGate
+         |CHECK:   registry_insert [[b]].clockGates, path("OMInstanceTarget:~|Foo/gate:ClockGate")
+         |CHECK-NEXT: registry_insert A.clockGates, path("OMInstanceTarget:~|Foo/gate:ClockGate")
          |""".stripMargin
     }
+
+    ChiselStage.emitSystemVerilog(
+      new Foo,
+      firtoolOpts = Array("--domain-mode=infer-all", "--strip-domain=false")
+    )
 
   }
 
@@ -313,7 +329,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   propassign [[name]], string_concat(A.name, String("_2to3"))
          |CHECK:   wire [[source:.+]] : AnyRef
          |CHECK:   propassign [[source]], A
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("rational"))
+         |CHECK:   registry [[gates:.+]] : Registry<Path>
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("rational"), [[gates]])
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
