@@ -117,20 +117,6 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     "clockGates" -> Field.Registry(Field.Path)
   )
 
-  /** Clock-domain operations, available with `import chisel3.domains.ClockDomain._`. */
-  implicit class ClockDomainOps(private val clockDomain: domain.Type) extends AnyVal {
-
-    /** Record a clock-gate instance associated with this clock domain.
-      *
-      * @param clockGate a path to the clock-gate instance
-      */
-    def addClockGate(clockGate: Property[Path])(implicit sourceInfo: SourceInfo): Unit = {
-      if (clockDomain.domain != ClockDomain)
-        Builder.exception(s"clockDomain must be a ClockDomain, but got a ${clockDomain.domain.name}")
-      clockDomain.field.clockGates.asInstanceOf[Property[Registry[Path]]].insert(clockGate)
-    }
-  }
-
   /** Create a new root clock domain.
     *
     * A root clock has no source and is asynchronous to other root clocks.
@@ -183,5 +169,16 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
       Relationship.Rational.toProperty,
       Registry[Path]()
     )
+
+  /** Record a clock-gate instance associated with a clock domain.
+    *
+    * @param clockDomain the clock domain whose registry receives the instance path
+    * @param clockGate a path to the clock-gate instance
+    */
+  def addClockGate(clockDomain: domain.Type, clockGate: Property[Path])(implicit sourceInfo: SourceInfo): Unit = {
+    if (clockDomain.domain != ClockDomain)
+      Builder.exception(s"clockDomain must be a ClockDomain, but got a ${clockDomain.domain.name}")
+    clockDomain.field.clockGates.asInstanceOf[Property[Registry[Path]]].insert(clockGate)
+  }
 
 }

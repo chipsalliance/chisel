@@ -272,7 +272,6 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   behavior of "domain instantiation"
 
   it should "allow instantiating a synchronous domain" in {
-    import ClockDomain._
 
     class ClockGate extends ExtModule
 
@@ -284,8 +283,8 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
       domain.define(B, b)
 
       val gate = Module(new ClockGate)
-      b.addClockGate(Property(Path(gate)))
-      A.addClockGate(Property(Path(gate)))
+      ClockDomain.addClockGate(b, Property(Path(gate)))
+      ClockDomain.addClockGate(A, Property(Path(gate)))
     }
 
     ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
