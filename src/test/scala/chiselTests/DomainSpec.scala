@@ -6,7 +6,7 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.{ClockDomain, ResetDomain}
 import chisel3.experimental.dataview._
-import chisel3.properties.{AnyClassType, Property}
+import chisel3.properties.{AnyClassType, Path, Property}
 import chisel3.testing.FileCheck
 import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
@@ -272,6 +272,9 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
   behavior of "domain instantiation"
 
   it should "allow instantiating a synchronous domain" in {
+    import ClockDomain._
+
+    class ClockGate extends ExtModule
 
     class Foo extends RawModule {
       val A = IO(Input(ClockDomain.Type()))
@@ -279,6 +282,10 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
 
       val b = ClockDomain.synchronous(A, "_1to4")
       domain.define(B, b)
+
+      val gate = Module(new ClockGate)
+      b.addClockGate(Property(Path(gate)))
+      A.addClockGate(Property(Path(gate)))
     }
 
     ChiselStage.emitCHIRRTL(new Foo).fileCheck() {
@@ -292,8 +299,16 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   registry [[gates:.+]] : Registry<Path>
          |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("synchronous"), [[gates]])
          |CHECK:   domain_define B = [[b]]
+         |CHECK:   inst gate of ClockGate
+         |CHECK:   registry_insert [[b]].clockGates, path("OMInstanceTarget:~|Foo/gate:ClockGate")
+         |CHECK-NEXT: registry_insert A.clockGates, path("OMInstanceTarget:~|Foo/gate:ClockGate")
          |""".stripMargin
     }
+
+    ChiselStage.emitSystemVerilog(
+      new Foo,
+      firtoolOpts = Array("--domain-mode=infer-all", "--strip-domain=false")
+    )
 
   }
 

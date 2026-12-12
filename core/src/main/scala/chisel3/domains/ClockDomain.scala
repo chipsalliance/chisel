@@ -4,7 +4,8 @@ package chisel3.domains
 
 import chisel3.domain
 import chisel3.domain.{Domain, Field}
-import chisel3.experimental.UnlocatableSourceInfo
+import chisel3.experimental.{SourceInfo, UnlocatableSourceInfo}
+import chisel3.internal.Builder
 import chisel3.properties.{AnyClassType, ClassType, Path, Property, Registry}
 
 /** A Clock Domain
@@ -115,6 +116,20 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
     "relationship" -> Field.String,
     "clockGates" -> Field.Registry(Field.Path)
   )
+
+  /** Clock-domain operations, available with `import chisel3.domains.ClockDomain._`. */
+  implicit class ClockDomainOps(private val clockDomain: domain.Type) extends AnyVal {
+
+    /** Record a clock-gate instance associated with this clock domain.
+      *
+      * @param clockGate a path to the clock-gate instance
+      */
+    def addClockGate(clockGate: Property[Path])(implicit sourceInfo: SourceInfo): Unit = {
+      if (clockDomain.domain != ClockDomain)
+        Builder.exception(s"clockDomain must be a ClockDomain, but got a ${clockDomain.domain.name}")
+      clockDomain.field.clockGates.asInstanceOf[Property[Registry[Path]]].insert(clockGate)
+    }
+  }
 
   /** Create a new root clock domain.
     *
