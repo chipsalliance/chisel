@@ -91,6 +91,19 @@ private[chisel3] class OptionPropertyType[A, PT <: PropertyType[A]](val tpe: PT)
     value.map(tpe.convertUnderlying(_, info))
 }
 
+private[chisel3] class RegistryPropertyType[A, PT <: PropertyType[A]](val tpe: PT)
+    extends RecursivePropertyType[Registry[A]] {
+  type Type = Registry[tpe.Type]
+  override def getPropertyType(): fir.PropertyType =
+    fir.RegistryPropertyType(tpe.getPropertyType())
+
+  type Underlying = Nothing
+  override def convert(value: Underlying, ctx: ir.Component, info: SourceInfo): fir.Expression =
+    throwException("Internal Error! Registries have no literal representation")
+  override def convertUnderlying(value: Registry[A], info: SourceInfo): Underlying =
+    throwException("Registries have no literal representation, use Registry[T]() to create one")
+}
+
 /** This contains recursive versions of Seq PropertyTypes. These instances need be lower priority to prevent ambiguous implicit errors with the non-recursive versions.
   */
 private[chisel3] trait LowPriorityPropertyTypeInstances {
@@ -214,6 +227,11 @@ private[chisel3] object PropertyType extends LowPriorityPropertyTypeInstances {
     type Underlying = ir.Arg
     override def convertUnderlying(value: Property[T], info: SourceInfo) = value.ref(info)
   }
+
+  implicit def registryPropertyTypeInstance[A](
+    implicit tpe: RecursivePropertyType[A]
+  ): RegistryPropertyType[A, tpe.type] =
+    new RegistryPropertyType[A, tpe.type](tpe)
 
   implicit def recursiveSequencePropertyTypeInstance[A, F[A] <: Seq[A]](
     implicit tpe: PropertyType[A]
@@ -428,6 +446,17 @@ sealed trait Property[T] extends Element { self =>
     implicit ev: T =:= Option[U],
     sourceInfo:  SourceInfo
   ): Property[U] = PropertyExpressionHelpers.optionGetOrElse(this, default)
+
+  /** Insert an element into this registry (only available for `Property[Registry[U]]`).
+    *
+    * An object reference may be inserted into a registry of `AnyClassType`.
+    */
+  final def insert[U](element: Property[U])(
+    implicit ev: T =:= Registry[U],
+    sourceInfo:  SourceInfo
+  ): Unit = {
+    Registry.insert(this.asInstanceOf[Property[Registry[U]]], element)
+  }
 
   /** Check whether a sequence property contains a property value.
     *
@@ -977,6 +1006,61 @@ object PropertyBooleanOps {
       case cls: Class =>
         cls.addCommand(firrtl.ir.PropertyAssert(sourceInfo, cond.ref, message.ref))
     }
+}
+
+/** Marker type for a registry of property values of type `T`.
+  *
+  * This type has no values and is only used as the type parameter of a
+  * [[Property]]:
+  * {{{
+  * val registry = IO(Output(Property[Registry[Int]]()))
+  * val local = Registry[Int]()
+  * local.insert(Property(1))
+  * registry := local
+  * }}}
+  */
+sealed abstract class Registry[T] private ()
+
+object Registry {
+
+  /** Allocate a fresh, empty registry of elements of type `T`. */
+  def apply[T]()(implicit tpe: PropertyType[Registry[T]], sourceInfo: SourceInfo): Property[tpe.Type] = {
+    import chisel3.internal.binding.{ClassBinding, OpBinding}
+
+    val registry = Property.makeWithValueOpt(tpe)
+    registry.autoSeed("_registry")
+    Builder.referenceUserContainer match {
+      case rm: RawModule =>
+        registry.bind(OpBinding(rm, Builder.currentBlock))
+        rm.addCommand(ir.DefRegistry(sourceInfo, registry))
+      case cls: Class =>
+        registry.bind(ClassBinding(cls))
+        cls.addCommand(ir.DefRegistry(sourceInfo, registry))
+      case _ =>
+        Builder.exception("Registries can only be created in RawModules or Classes")
+    }
+    registry
+  }
+
+  private[properties] def insert[U](
+    registry: Property[Registry[U]],
+    element:  Property[U]
+  )(implicit sourceInfo: SourceInfo): Unit = {
+    (registry.getPropertyType, element.getPropertyType) match {
+      case (fir.RegistryPropertyType(fir.AnyRefPropertyType), _: fir.ClassPropertyType) => ()
+      case (fir.RegistryPropertyType(expected), actual) if expected != actual =>
+        Builder.exception(
+          s"registry element type ${actual.serialize} does not match registry element type ${expected.serialize}"
+        )
+      case _ => ()
+    }
+    Builder.referenceUserContainer match {
+      case rm: RawModule =>
+        rm.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
+      case cls: Class =>
+        cls.addCommand(ir.RegistryInsert(sourceInfo, registry.ref, element.ref))
+    }
+  }
 }
 
 /** Binary boolean property operations: AND, OR, XOR.

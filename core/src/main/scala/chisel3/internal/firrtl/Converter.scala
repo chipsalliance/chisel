@@ -136,6 +136,8 @@ private[chisel3] object Converter {
       fir.DefNode(convert(e.sourceInfo), e.name, expr)
     case e @ DefWire(info, id) =>
       fir.DefWire(convert(info), e.name, extractType(id, info, typeAliases))
+    case e @ DefRegistry(info, id) =>
+      fir.DefRegistry(convert(info), e.name, id.getPropertyType.asInstanceOf[fir.RegistryPropertyType])
     case e @ DefReg(info, id, clock) =>
       fir.DefRegister(
         convert(info),
@@ -194,6 +196,8 @@ private[chisel3] object Converter {
       fir.PropAssign(convert(info), convert(loc, ctx, info), convert(exp, ctx, info))
     case PropertyAssert(info, cond, msg) =>
       fir.PropertyAssertExpression(convert(info), convert(cond, ctx, info), convert(msg, ctx, info))
+    case RegistryInsert(info, registry, element) =>
+      fir.RegistryInsert(convert(info), convert(registry, ctx, info), convert(element, ctx, info))
     case Attach(info, locs) =>
       fir.Attach(convert(info), locs.map(l => convert(l, ctx, info)))
     case DefInvalid(info, arg) =>
