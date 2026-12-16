@@ -5,7 +5,6 @@ set -euo pipefail
 # Required release archives. Each also needs a .sha256 checksum.
 REQUIRED_ASSETS=(
   firrtl-bin-linux-x64.tar.gz
-  firrtl-bin-macos-x64.tar.gz
   firrtl-bin-macos-arm64.tar.gz
   firrtl-bin-windows-x64.zip
 )
