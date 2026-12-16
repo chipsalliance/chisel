@@ -9,13 +9,13 @@ case object EspressoNotFoundException extends Exception
 
 /** A [[Minimizer]] implementation to use espresso to minimize the [[TruthTable]].
   *
-  * espresso uses heuristic algorithm providing a sub-optimized) result.
+  * espresso uses a heuristic algorithm providing a sub-optimized result.
   * For implementation details, please refer to:
   * [[https://www.springerprofessional.de/en/logic-minimization-algorithms-for-vlsi-synthesis/13780088]]
   *
-  * a espresso executable should be downloaded from [[https://github.com/chipsalliance/espresso]]
+  * an espresso executable should be downloaded from [[https://github.com/chipsalliance/espresso]]
   *
-  * If user want to user the this [[Minimizer]], a espresso executable should be added to system PATH environment.
+  * If you want to use this [[Minimizer]], an espresso executable should be added to your system PATH environment.
   */
 object EspressoMinimizer extends Minimizer with LazyLogging {
   def minimize(table: TruthTable): TruthTable =
