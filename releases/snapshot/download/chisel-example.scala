@@ -1,7 +1,7 @@
 //> using repository https://central.sonatype.com/repository/maven-snapshots
 //> using scala 2.13.18
-//> using dep org.chipsalliance::chisel:7.17.0+24-af9e2188-SNAPSHOT
-//> using plugin org.chipsalliance:::chisel-plugin:7.17.0+24-af9e2188-SNAPSHOT
+//> using dep org.chipsalliance::chisel:7.17.0+25-6d2ad5f2-SNAPSHOT
+//> using plugin org.chipsalliance:::chisel-plugin:7.17.0+25-6d2ad5f2-SNAPSHOT
 //> using options -unchecked -deprecation -language:reflectiveCalls -feature -Xcheckinit
 //> using options -Xfatal-warnings -Ywarn-dead-code -Ywarn-unused -Ymacro-annotations
 
