@@ -9,6 +9,7 @@ import chisel3.properties.{ClassType, ClassTypeProvider, OptionPropertyType, Pro
 import chisel3.properties.PropertyType.{
   boolPropertyTypeInstance,
   intPropertyTypeInstance,
+  pathTypeInstance,
   stringPropertyTypeInstance,
   Aux
 }
@@ -79,6 +80,14 @@ object Field {
     private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType =
       _root_.firrtl.ir.OptionPropertyType(element.expectedPropertyType)
     private[domain] def typeName: scala.Predef.String = s"Option[${element.typeName}]"
+  }
+
+  /** A path to a hardware instance or member. */
+  object Path extends Type {
+    private[domain] type PropertyType = chisel3.properties.Path
+    private[domain] val propertyType: Aux[chisel3.properties.Path, chisel3.properties.Path, _] = pathTypeInstance
+    private[domain] def expectedPropertyType: _root_.firrtl.ir.PropertyType = _root_.firrtl.ir.PathPropertyType
+    private[domain] def typeName:             scala.Predef.String = "Path"
   }
 
   /** A list type containing values of `element`.

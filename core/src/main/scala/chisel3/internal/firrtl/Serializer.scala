@@ -755,6 +755,7 @@ private[chisel3] object Serializer {
       case domain.Field.Integer => b ++= "Integer"
       case domain.Field.String  => b ++= "String"
       case domain.Field.AnyRef  => b ++= "AnyRef"
+      case domain.Field.Path    => b ++= "Path"
       case domain.Field.Option(element) =>
         b ++= "Option<"
         serialize(element)
