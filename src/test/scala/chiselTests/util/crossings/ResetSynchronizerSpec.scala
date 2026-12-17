@@ -1,22 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package chiselTests.util.domains
+package chiselTests.util.crossings
 
 import _root_.circt.stage.ChiselStage
 import chisel3._
 import chisel3.domains.{ClockDomain, ResetDomain}
 import chisel3.simulator.scalatest.ChiselSim
-import chisel3.util.domains.{LevelSynchronizer, ResetSynchronizer}
+import chisel3.util.crossings.ResetSynchronizer
 import org.scalatest.flatspec.AnyFlatSpec
 
 class ResetSynchronizerSpec extends AnyFlatSpec with ChiselSim {
   private val firtoolOpts = Array("--domain-mode=infer-all")
 
+  private class ResetHarness(synchronize: (AsyncReset, Clock, domain.Type) => AsyncReset) extends RawModule {
+    val resetDomain = IO(Input(ResetDomain.Type()))
+    val clock = IO(Input(Clock()))
+    val in = IO(Input(AsyncReset()))
+    val out = IO(Output(AsyncReset()))
+    out :<= synchronize(in, clock, resetDomain)
+  }
+
   behavior of "ResetSynchronizer"
 
-  for ((stages, cycles) <- Seq(LevelSynchronizer.Two -> 2, LevelSynchronizer.Three -> 3)) {
+  for (
+    (cycles, factory) <- Seq[(Int, (AsyncReset, Clock, domain.Type) => AsyncReset)](
+      (2, ResetSynchronizer.twoStages),
+      (3, ResetSynchronizer.threeStages)
+    )
+  ) {
     it should s"assert asynchronously and release after $cycles destination clock edges" in {
-      simulateRaw(new ResetSynchronizer(stages), firtoolOpts = firtoolOpts) { dut =>
+      simulateRaw(new ResetHarness(factory), firtoolOpts = firtoolOpts) { dut =>
         dut.in.poke(false)
         dut.clock.step(cycles)
         dut.out.expect(0)
@@ -55,19 +68,10 @@ class ResetSynchronizerSpec extends AnyFlatSpec with ChiselSim {
         ) {
           associate(in, sourceClockDomain, source)
           associate(out, destinationClockDomain, destination)
-
-          val sync = Module(new ResetSynchronizer)
-          domain.define(sync.ClockIn, sourceClockDomain)
-          domain.define(sync.ClockOut, destinationClockDomain)
-          domain.define(sync.ResetIn, source)
-          domain.define(sync.ResetOut, destination)
-          domain.define(sync.ResetX, clockResetDomain)
-          sync.clock :<= clock
-          sync.in :<= in
-          out :<= sync.out
+          out :<= ResetSynchronizer(in, clock, destination)
         }
       },
-      firtoolOpts = Array("--domain-mode=check")
+      firtoolOpts = firtoolOpts
     )
   }
 }
