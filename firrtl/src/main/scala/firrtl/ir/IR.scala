@@ -391,6 +391,12 @@ case class DefInstanceChoice(info: Info, name: String, default: String, option: 
 case class DefObject(info: Info, name: String, cls: String) extends Statement with IsDeclaration with UseSerializer
 
 @deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
+case class DefObjectCreate(info: Info, name: String, cls: String, args: Seq[Expression])
+    extends Statement
+    with IsDeclaration
+    with UseSerializer
+
+@deprecated("All APIs in package firrtl are deprecated.", "Chisel 7.0.0")
 case class DefRegistry(info: Info, name: String, tpe: RegistryPropertyType)
     extends Statement
     with IsDeclaration

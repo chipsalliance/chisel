@@ -212,7 +212,9 @@ private[chisel3] object Converter {
         option,
         choices.map { case (opt, mod) => (opt, mod.name) }
       )
-    case e @ DefObject(info, _, className) =>
+    case e @ DefObject(info, _, className, Some(args)) =>
+      fir.DefObjectCreate(convert(info), e.name, className, args.map(convert(_, ctx, info)))
+    case e @ DefObject(info, _, className, None) =>
       fir.DefObject(convert(info), e.name, className)
     case e @ Stop(_, info, clock, ret) =>
       fir.Stop(convert(info), ret, convert(clock, ctx, info), firrtl.Utils.one, e.name)
