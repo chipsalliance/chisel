@@ -9,22 +9,23 @@ import chisel3.experimental.SourceInfo
 import chisel3.util.ShiftRegister
 
 object LevelSynchronizer {
+
+  /** The depth of the synchronizer, in destination-clock registers. */
   sealed trait Stages {
     def count: Integer
   }
+
+  /** Two stages, the default. */
   object Two extends Stages {
     override val count = 2
   }
+
+  /** Three stages: one more cycle of latency, with more time for metastability to resolve. */
   object Three extends Stages {
     override val count = 3
   }
 
-  /** Synchronize a level signal to the destination clock and return the synchronized value.
-    *
-    * Uses FIRRTL domain inference to obtain the source clock domain from `in`
-    * and the destination clock domain from `clock`. When checking domains,
-    * enable inference (e.g. `--domain-mode=infer-all`).
-    */
+  /** Synchronize a stable level (not a pulse) to the destination clock. */
   def apply[T <: Data](in: T, clock: Clock, stages: Stages = Two)(implicit sourceInfo: SourceInfo): T = {
     val sync = Module(new LevelSynchronizer(chiselTypeOf(in), stages))
     domain.define(sync.ClockIn, domainOf(in, ClockDomain.Type()))
@@ -41,15 +42,13 @@ object LevelSynchronizer {
   def threeStages[T <: Data](in: T, clock: Clock)(implicit sourceInfo: SourceInfo): T = apply(in, clock, Three)
 }
 
-/** A synchronizer for crossing "level" (stable) signals into a new clock domain
+/** A flip-flop synchronizer for level signals, not pulses.
   *
-  * This is a standard 2- or 3-stage flip-flop synchronizer for level signals,
-  * not pulses. Multi-bit inputs are synchronized bit by bit, so the output
-  * can contain a mix of old and new bits after an input change. Use a CDC
-  * protocol if the bits must arrive together.
+  * Each bit crosses independently, so a multi-bit output can mix old and new
+  * bits. Use a CDC protocol if the bits must arrive together.
   *
-  * @param gen a generator of the type of [[Data]] that is being synchronized
-  * @param stages the number of stages of D Flip Flop synchronization
+  * @param gen a Chisel type for the signal to synchronize
+  * @param stages the number of destination-clock registers
   */
 class LevelSynchronizer[T <: Data](gen: => T, stages: LevelSynchronizer.Stages = LevelSynchronizer.Two)
     extends RawModule {
