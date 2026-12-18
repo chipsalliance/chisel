@@ -11,12 +11,9 @@ import chisel3.util.ShiftRegister
 object ResetSynchronizer {
   import LevelSynchronizer.{Stages, Three, Two}
 
-  /** Synchronize an asynchronous reset to the destination clock and return it in `resetDomain`.
+  /** Synchronize `in` to `clock` and put the result in `resetDomain`.
     *
-    * The destination reset domain is explicit: the clock can be shared by
-    * synchronizers producing resets in different domains. The other domains
-    * are inferred from `in` and `clock`. When checking domains, enable inference
-    * (e.g. `--domain-mode=infer-all`).
+    * One clock can serve several reset domains, so the output reset domain is explicit.
     */
   def apply(in: AsyncReset, clock: Clock, resetDomain: domain.Type, stages: Stages = Two)(
     implicit sourceInfo: SourceInfo
@@ -63,7 +60,7 @@ class ResetSynchronizer(stages: LevelSynchronizer.Stages = LevelSynchronizer.Two
   /** The reset domain of the clock */
   val ResetX = IO(Input(ResetDomain.Type()))
 
-  /** The clock (synchronized to the output clock domain and can be on _any_ reset domain) */
+  /** The destination clock, which need not share the output's reset domain. */
   val clock = IO(Input(Clock()))
 
   /** The input reset which may freely change at any time */
@@ -76,9 +73,7 @@ class ResetSynchronizer(stages: LevelSynchronizer.Stages = LevelSynchronizer.Two
   associate(clock, ClockOut, ResetX)
   associate(out, ClockOut, ResetOut)
 
-  // The external clock can be shared by synchronizers in different reset
-  // domains.  Or: the use of this clock by a ResetSynchronizer has no bearing
-  // on it being in the reset domain of the output reset.
+  // The registers use ResetOut even if the clock belongs to a different reset domain.
   private val synchronizedReset = withClockAndReset(
     domain.unsafeCast(clock, ResetOut),
     domain.unsafeCast(in, ClockOut, ResetOut)
