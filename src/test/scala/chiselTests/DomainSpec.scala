@@ -6,9 +6,9 @@ import chisel3._
 import chisel3.domain.{domainOf, Domain, Field}
 import chisel3.domains.{ClockDomain, ResetDomain}
 import chisel3.experimental.dataview._
-import chisel3.properties.{AnyClassType, Path, Property}
+import chisel3.experimental.hierarchy.{instantiable, public, Definition, Instance, Instantiate}
+import chisel3.properties.{AnyClassType, Class, Path, Property}
 import chisel3.testing.FileCheck
-import chisel3.experimental.hierarchy.{instantiable, public, Instantiate}
 import circt.stage.ChiselStage
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -52,6 +52,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK-NEXT:     source : Option<AnyRef>
          |CHECK-NEXT:     relationship : String
          |CHECK-NEXT:     clockGates : Registry<Path>
+         |CHECK-NEXT:     extra : Option<AnyRef>
          |
          |CHECK:        domain PowerDomain :
          |CHECK-NEXT:     name : String
@@ -296,7 +297,7 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   wire [[source:.+]] : AnyRef
          |CHECK:   propassign [[source]], A
          |CHECK:   registry [[gates:.+]] : Registry<Path>
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("synchronous"), [[gates]])
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("synchronous"), [[gates]], Option<AnyRef>())
          |CHECK:   domain_define B = [[b]]
          |CHECK:   inst gate of ClockGate
          |CHECK:   registry_insert [[b]].clockGates, path("OMInstanceTarget:~|Foo/gate:ClockGate")
@@ -330,11 +331,36 @@ class DomainSpec extends AnyFlatSpec with Matchers with FileCheck {
          |CHECK:   wire [[source:.+]] : AnyRef
          |CHECK:   propassign [[source]], A
          |CHECK:   registry [[gates:.+]] : Registry<Path>
-         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("rational"), [[gates]])
+         |CHECK:   domain [[b:.*]] of ClockDomain([[name]], Option<AnyRef>([[source]]), String("rational"), [[gates]], Option<AnyRef>())
          |CHECK:   domain_define B = [[b]]
          |""".stripMargin
     }
 
+  }
+
+  it should "support opaque custom clock-domain metadata" in {
+    ChiselStage.emitCHIRRTL {
+      new RawModule {
+        val metadataClass = Definition(new Class {
+          override def desiredName = "ClockDomainMetadata"
+        })
+        val customObject = Instance(metadataClass)
+        private val customRef = customObject.getPropertyReference
+
+        private val root = ClockDomain("root")
+        private val rootWithCustom = ClockDomain("rootWithCustom", extra = Some(customRef))
+        private val synchronous = ClockDomain.synchronous(root, "_sync", extra = Some(customRef))
+        private val rational = ClockDomain.rational(root, "_rational", extra = Some(customRef))
+        private val withoutInheritedCustom = ClockDomain.synchronous(rootWithCustom, "_noCustom")
+      }
+    }.fileCheck() {
+      """|CHECK: domain root of ClockDomain({{.*}}, Option<AnyRef>())
+         |CHECK: domain rootWithCustom of ClockDomain({{.*}}, Option<AnyRef>(customObject))
+         |CHECK: domain synchronous of ClockDomain({{.*}}, Option<AnyRef>(customObject))
+         |CHECK: domain rational of ClockDomain({{.*}}, Option<AnyRef>(customObject))
+         |CHECK: domain withoutInheritedCustom of ClockDomain({{.*}}, Option<AnyRef>())
+         |""".stripMargin
+    }
   }
 
   object ListDomain extends Domain {
