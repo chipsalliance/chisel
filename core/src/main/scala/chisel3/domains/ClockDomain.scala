@@ -173,7 +173,7 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
   def synchronous(
     source: chisel3.domain.Type,
     suffix: String,
-    extra: Option[Property[ClassType]]
+    extra:  Option[Property[ClassType]]
   ): chisel3.domain.Type =
     ClockDomain(
       Property.concat(source.field.name.asInstanceOf[Property[String]], Property(suffix)),
@@ -200,7 +200,7 @@ object ClockDomain extends Domain()(sourceInfo = UnlocatableSourceInfo) {
   def rational(
     source: chisel3.domain.Type,
     suffix: String,
-    extra: Option[Property[ClassType]]
+    extra:  Option[Property[ClassType]]
   ): chisel3.domain.Type =
     ClockDomain(
       Property.concat(source.field.name.asInstanceOf[Property[String]], Property(suffix)),
