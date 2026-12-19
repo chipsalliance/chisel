@@ -324,6 +324,9 @@ object Serializer {
       }
     case DefObject(info, name, cls) =>
       b ++= "object "; b ++= legalize(name); b ++= " of "; b ++= legalize(cls); s(info)
+    case DefObjectCreate(info, name, cls, args) =>
+      b ++= "object "; b ++= legalize(name); b ++= " of "; b ++= legalize(cls); b ++= " (";
+      s(args, ", "); b += ')'; s(info)
     case DefMemory(
           info,
           name,

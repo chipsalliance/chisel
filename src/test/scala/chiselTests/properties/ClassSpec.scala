@@ -83,6 +83,28 @@ class ClassSpec extends AnyFlatSpec with Matchers with FileCheck {
     }) should include("propassign out, in")
   }
 
+  it should "emit constructor arguments for createObject" in {
+    ChiselStage
+      .emitCHIRRTL(new RawModule {
+        val cls = Definition(new Class {
+          override def desiredName = "String"
+          val text = IO(Input(Property[String]()))
+          val out = IO(Output(Property[Int]()))
+          val number = IO(Input(Property[Int]()))
+          out := number
+        })
+        val in = IO(Input(Property[Int]()))
+        val out = IO(Output(Property[Int]()))
+        val obj = cls.createObject(Property("hello"), in)
+        out := obj.getField[Int]("out")
+      })
+      .fileCheck()(
+        """|CHECK: object obj of String (String("hello"), in)
+           |CHECK-NEXT: propassign out, obj.out
+           |""".stripMargin
+      )
+  }
+
   it should "support instantiation through its own API" in {
     ChiselStage.emitCHIRRTL {
       new RawModule {

@@ -201,27 +201,23 @@ object Class {
     *
     * *WARNING*: It is the caller's resonsibility to ensure the Class exists, this is not checked automatically.
     */
-  def unsafeGetDynamicObject(className: String)(implicit sourceInfo: SourceInfo): DynamicObject = {
-    // Instantiate the Object.
-    val obj = new DynamicObject(ClassType.unsafeGetClassTypeByName(className))
+  def unsafeGetDynamicObject(className: String)(implicit sourceInfo: SourceInfo): DynamicObject =
+    createDynamicObject(ClassType.unsafeGetClassTypeByName(className), None)
 
-    // Get its Property[ClassType] type.
+  private def createDynamicObject(classType: ClassType, args: Option[Seq[Arg]])(
+    implicit sourceInfo: SourceInfo
+  ): DynamicObject = {
+    val obj = new DynamicObject(classType)
+    val command = DefObject(sourceInfo, obj, classType.name, args)
     val classProp = obj.getReference
 
-    // Get the BaseModule this connect is occuring within, which may be a RawModule or Class.
-    val contextMod = Builder.referenceUserContainer
-
-    // Add the DefObject command directly onto the correct BaseModule subclass.
-    // Bind the Property[ClassType] type for this Object.
-    contextMod match {
-      case rm: RawModule => {
-        rm.addCommand(DefObject(sourceInfo, obj, obj.className.name))
+    Builder.referenceUserContainer match {
+      case rm: RawModule =>
+        rm.addCommand(command)
         classProp.bind(OpBinding(rm, Builder.currentBlock), SpecifiedDirection.Unspecified)
-      }
-      case cls: Class => {
-        cls.addCommand(DefObject(sourceInfo, obj, obj.className.name))
+      case cls: Class =>
+        cls.addCommand(command)
         classProp.bind(ClassBinding(cls), SpecifiedDirection.Unspecified)
-      }
       case _ => throwException("Internal Error! Property connection can only occur within RawModule or Class.")
     }
 
@@ -229,6 +225,13 @@ object Class {
   }
 
   implicit class ClassDefinitionOps[T <: Class](definition: Definition[T]) {
+
+    /** Create an object with constructor arguments for all class inputs, in declaration order.
+      *
+      * Inputs are set by the constructor. Only output fields may be accessed on the returned object.
+      */
+    def createObject(args: Property[_]*)(implicit sourceInfo: SourceInfo): DynamicObject =
+      createDynamicObject(getClassType, Some(args.map(_.ref)))
 
     /** Get a Property[ClassType] type from a Definition[Class].
       *
