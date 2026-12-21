@@ -296,8 +296,12 @@ private[chisel3] object Serializer {
         newLineAndIndent(1)
         b ++= legalize(choice); b ++= " => "; b ++= legalize(module.name)
       }
-    case e @ DefObject(info, _, className) =>
-      b ++= "object "; b ++= legalize(e.name); b ++= " of "; b ++= legalize(className); serialize(e.sourceInfo)
+    case e @ DefObject(info, _, className, args) =>
+      b ++= "object "; b ++= legalize(e.name); b ++= " of "; b ++= legalize(className)
+      args.foreach { values =>
+        b ++= " ("; serializeArgs(values, ctx, info); b += ')'
+      }
+      serialize(info)
     case e @ Stop(_, info, clock, ret) =>
       b ++= "stop("; serialize(clock, ctx, info); b ++= ", UInt<1>(0h1), "; b ++= ret.toString; b += ')';
       val lbl = e.name

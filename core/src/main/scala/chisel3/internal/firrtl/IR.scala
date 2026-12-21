@@ -370,7 +370,8 @@ private[chisel3] object ir {
     option:     String,
     choices:    Seq[(String, BaseModule)]
   ) extends Definition
-  case class DefObject(sourceInfo: SourceInfo, id: HasId, className: String) extends Definition
+  case class DefObject(sourceInfo: SourceInfo, id: HasId, className: String, args: Option[Seq[Arg]] = None)
+      extends Definition
 
   class Placeholder(val sourceInfo: SourceInfo) extends Command {
     private var commandBuilder: mutable.Builder[Command, ArraySeq[Command]] = null
