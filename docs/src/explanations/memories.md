@@ -134,7 +134,31 @@ class RDWR_Smem extends Module {
 
 ### `Mem`: combinational/asynchronous-read, sequential/synchronous-write
 
-Chisel supports random-access memories via the `Mem` construct. Writes to `Mem`s are combinational/asynchronous-read, sequential/synchronous-write. These `Mem`s will likely be synthesized to register banks, since most SRAMs in modern technologies (FPGA, ASIC) tend to no longer support combinational (asynchronous) reads.
+Chisel supports random-access memories via the `Mem` construct. `Mem` has synchronous (sequential) writes and combinational (asynchronous) reads. These `Mem`s will likely be synthesized to register banks, since most SRAMs in modern technologies (FPGA, ASIC) tend to no longer support combinational (asynchronous) reads.
+
+For example, a 32-bit register bank with one write port and one combinational read port can be written as:
+
+```scala mdoc:silent
+import chisel3._
+
+class RegisterBank extends Module {
+  val io = IO(new Bundle {
+    val writeEn = Input(Bool())
+    val writeAddr = Input(UInt(4.W))
+    val writeData = Input(UInt(32.W))
+    val readAddr = Input(UInt(4.W))
+    val readData = Output(UInt(32.W))
+  })
+
+  val mem = Mem(16, UInt(32.W))
+  when(io.writeEn) {
+    mem.write(io.writeAddr, io.writeData)
+  }
+  io.readData := mem(io.readAddr)
+}
+```
+
+`io.readData` changes combinationally whenever `io.readAddr` changes; there is no output register. This is convenient for small register files, but it also means a `Mem` read can create a long combinational path. If the read output feeds logic that needs a stable, registered value, or if the target only provides synchronous-read SRAMs (common on FPGAs), use `SyncReadMem` instead, as in the examples above.
 
 Creating asynchronous-read versions of the examples above simply involves replacing `SyncReadMem` with `Mem`.
 
