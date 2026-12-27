@@ -236,12 +236,21 @@ object BoringUtils {
         }
       case None => purePortTypeBase
     }
-    def isPort(d: Data): Boolean = d.topBindingOpt match {
-      case Some(PortBinding(_)) => true
-      case _                    => false
+    def isPropertyPort(d: Data): Boolean = d match {
+      case r: Record if r._isOpaqueType => r.allElements.headOption.exists(DataMirror.isProperty)
+      case _ => DataMirror.isProperty(d)
     }
-    def isDriveDone(d: Data): Boolean = {
-      isDrive && isPort(d) && DataMirror.directionOf(d) == ActualDirection.Input
+    def canReusePort(d: Data, up: Boolean): Boolean = {
+      if (DataMirror.isIO(d) && isPropertyPort(d)) {
+        // A property input cannot be read at the instance, including one created by drive.
+        val expected = if (up) ActualDirection.Output else ActualDirection.Input
+        (up || isDrive) && DataMirror.directionOf(d) == expected
+      } else {
+        d.topBindingOpt match {
+          case Some(PortBinding(_)) => up || (isDrive && DataMirror.directionOf(d) == ActualDirection.Input)
+          case _                    => false
+        }
+      }
     }
     def boringError(module: BaseModule): Unit = {
       (module.fullyClosedErrorMessages ++ Seq(
@@ -252,7 +261,7 @@ object BoringUtils {
     }
     def drill(source: A, path: Seq[BaseModule], connectionLocation: Seq[BaseModule], up: Boolean): A = {
       path.zip(connectionLocation).foldLeft(source) {
-        case (rhs, (module, _)) if ((up || isDriveDone(rhs)) && module == path(0) && isPort(rhs)) => {
+        case (rhs, (module, _)) if (module == path(0) && canReusePort(rhs, up)) => {
           rhs
         }
         case (rhs, (module, conLoc)) if (module.isFullyClosed) => boringError(module); DontCare.asInstanceOf[A]

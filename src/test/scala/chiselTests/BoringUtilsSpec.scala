@@ -494,6 +494,49 @@ class BoringUtilsSpec extends AnyFlatSpec with Matchers with LogUtils with FileC
       )
   }
 
+  it should "reuse the output when boring an already bored Property" in {
+    class Bar extends RawModule {
+      val w = WireInit(Property(9001))
+    }
+
+    class Foo extends RawModule {
+      val bar = Module(new Bar)
+      val a = BoringUtils.bore(bar.w)
+      val b = BoringUtils.bore(a)
+      val out = IO(Output(Property[Int]()))
+      out := b
+    }
+
+    ChiselStage.emitHWDialect(new Foo)
+  }
+
+  it should "read a child Property input through an output" in {
+    class Wrapped extends Record with OpaqueType {
+      private val value = Property[Int]()
+      val elements = scala.collection.immutable.SeqMap("" -> value)
+      override protected def errorOnAsUInt = true
+    }
+
+    class Bar extends RawModule {
+      val in = IO(Input(Property[Int]()))
+      val wrapped = IO(Input(new Wrapped))
+    }
+
+    class Foo extends RawModule {
+      val bar = Module(new Bar)
+      bar.in := Property(9001)
+      val out = IO(Output(Property[Int]()))
+      out := BoringUtils.bore(bar.in)
+
+      val in = IO(Input(new Wrapped))
+      bar.wrapped := in
+      val result = IO(Output(new Wrapped))
+      result := BoringUtils.bore(bar.wrapped)
+    }
+
+    ChiselStage.emitHWDialect(new Foo)
+  }
+
   it should "bore from an opaque type that wraps a Property" in {
     class MyOpaqueProperty extends Record with OpaqueType {
       private val underlying = Property[Int]()
@@ -637,6 +680,23 @@ class BoringUtilsSpec extends AnyFlatSpec with Matchers with LogUtils with FileC
            |CHECK:         propassign foo.bore, Integer(1)
            |""".stripMargin
       )
+  }
+
+  it should "reuse the input when driving an already bored Property and allow reading it back" in {
+    class Foo extends RawModule {
+      val w = Wire(Property[Int]())
+    }
+
+    class Bar extends RawModule {
+      val foo = Module(new Foo)
+      val a = BoringUtils.drive(foo.w)
+      val b = BoringUtils.drive(a)
+      b := Property(9001)
+      val out = IO(Output(Property[Int]()))
+      out := BoringUtils.bore(b)
+    }
+
+    ChiselStage.emitHWDialect(new Bar)
   }
 
   it should "bore to the final instance, but not into it, for inputs" in {
