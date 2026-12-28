@@ -302,7 +302,7 @@ object chiselTypeOf {
 }
 
 /**
-  * Input, Output, and Flipped are used to define the directions of Module IOs.
+  * Input, Output, Flipped, and Aligned are used to define the directions of Module IOs.
   *
   * Note that they currently clone their source argument, including its bindings.
   *
@@ -323,6 +323,11 @@ object Flipped {
   def apply[T <: Data](source: => T): T = {
     SpecifiedDirection.specifiedDirection(source)(x => SpecifiedDirection.flip(x.specifiedDirection))
   }
+}
+
+/** Preserves the declared direction of `source`, including any nested flips. */
+object Aligned {
+  def apply[T <: Data](source: => T): T = Flipped(Flipped(source))
 }
 
 /** This forms the root of the type system for wire data types. The data value

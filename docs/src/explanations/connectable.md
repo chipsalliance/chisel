@@ -88,6 +88,8 @@ This was not true of the `<>` operator and was a minor painpoint for users.
 A member's alignment is a relative property: a member is aligned/flipped relative to another member of the same component or Chisel type.
 Hence, one must always say whether a member is flipped/aligned *with respect to (w.r.t)* another member of that type (parent, sibling, child etc.).
 
+`Aligned(gen)` and `Flipped(gen)` specify `gen`'s alignment relative to its parent: `Aligned` makes it aligned to its parent, while `Flipped` makes it flipped relative to its parent. Unlike `Input` and `Output`, neither changes the relative alignment of `gen`'s children to `gen`.
+
 We use the following example of a non-nested bundle `Parent` to let us state all of the alignment relationships between members of `p`.
 
 ```scala mdoc:silent
