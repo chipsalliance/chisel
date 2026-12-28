@@ -158,6 +158,93 @@ class DirectionSpec extends AnyPropSpec with Matchers {
     chirrtl should include("output buzz")
   }
 
+  property("Aligned preserves declared directions and composes with Flipped") {
+    import chisel3.experimental.Direction
+    import chisel3.reflect.DataMirror
+
+    class Nested extends Bundle {
+      val plain = UInt(8.W)
+      val aligned = Aligned(UInt(8.W))
+      val flipped = Flipped(UInt(8.W))
+      val forcedInput = Input(UInt(8.W))
+      val forcedOutput = Output(UInt(8.W))
+    }
+    class Mixed extends Bundle {
+      val plain = UInt(8.W)
+      val aligned = Aligned(UInt(8.W))
+      val flipped = Flipped(UInt(8.W))
+      val nested = new Nested
+      val flippedNested = Flipped(new Nested)
+    }
+    class Parent extends Bundle {
+      val aligned = Aligned(new Mixed)
+    }
+    class Top extends Module {
+      val declared = new Mixed
+      val alignedType = Aligned(declared)
+      DataMirror.specifiedDirectionOf(alignedType) should be(SpecifiedDirection.Unspecified)
+      DataMirror.specifiedDirectionOf(alignedType.plain) should be(SpecifiedDirection.Unspecified)
+      DataMirror.specifiedDirectionOf(alignedType.aligned) should be(SpecifiedDirection.Unspecified)
+      DataMirror.specifiedDirectionOf(alignedType.flipped) should be(SpecifiedDirection.Flip)
+      DataMirror.specifiedDirectionOf(alignedType.nested.aligned) should be(SpecifiedDirection.Unspecified)
+      DataMirror.specifiedDirectionOf(alignedType.nested.flipped) should be(SpecifiedDirection.Flip)
+      DataMirror.specifiedDirectionOf(alignedType.nested.forcedInput) should be(SpecifiedDirection.Input)
+      DataMirror.specifiedDirectionOf(alignedType.nested.forcedOutput) should be(SpecifiedDirection.Output)
+      DataMirror.specifiedDirectionOf(alignedType.flippedNested) should be(SpecifiedDirection.Flip)
+
+      val parent = IO(new Parent)
+      val flippedParent = IO(Flipped(new Parent))
+      val composed = IO(Flipped(Aligned(new Mixed)))
+      val directlyFlipped = IO(Flipped(new Mixed))
+
+      // Aligned preserves all field directions, including nested flips and forced directions.
+      DataMirror.directionOf(parent.aligned.plain) should be(Direction.Output)
+      DataMirror.directionOf(parent.aligned.aligned) should be(Direction.Output)
+      DataMirror.directionOf(parent.aligned.flipped) should be(Direction.Input)
+      DataMirror.directionOf(parent.aligned.nested.plain) should be(Direction.Output)
+      DataMirror.directionOf(parent.aligned.nested.aligned) should be(Direction.Output)
+      DataMirror.directionOf(parent.aligned.nested.flipped) should be(Direction.Input)
+      DataMirror.directionOf(parent.aligned.nested.forcedInput) should be(Direction.Input)
+      DataMirror.directionOf(parent.aligned.nested.forcedOutput) should be(Direction.Output)
+      DataMirror.directionOf(parent.aligned.flippedNested.plain) should be(Direction.Input)
+      DataMirror.directionOf(parent.aligned.flippedNested.flipped) should be(Direction.Output)
+
+      // Aligned does not shield its fields from a flip on an enclosing parent.
+      DataMirror.directionOf(flippedParent.aligned.plain) should be(Direction.Input)
+      DataMirror.directionOf(flippedParent.aligned.aligned) should be(Direction.Input)
+      DataMirror.directionOf(flippedParent.aligned.flipped) should be(Direction.Output)
+      DataMirror.directionOf(flippedParent.aligned.nested.plain) should be(Direction.Input)
+      DataMirror.directionOf(flippedParent.aligned.nested.aligned) should be(Direction.Input)
+      DataMirror.directionOf(flippedParent.aligned.nested.flipped) should be(Direction.Output)
+      DataMirror.directionOf(flippedParent.aligned.nested.forcedInput) should be(Direction.Output)
+      DataMirror.directionOf(flippedParent.aligned.nested.forcedOutput) should be(Direction.Input)
+      DataMirror.directionOf(flippedParent.aligned.flippedNested.plain) should be(Direction.Output)
+      DataMirror.directionOf(flippedParent.aligned.flippedNested.flipped) should be(Direction.Input)
+
+      // Flipped(Aligned(gen)) has the same directions as Flipped(gen).
+      DataMirror.directionOf(composed) should be(DataMirror.directionOf(directlyFlipped))
+      DataMirror.directionOf(composed.plain) should be(DataMirror.directionOf(directlyFlipped.plain))
+      DataMirror.directionOf(composed.aligned) should be(DataMirror.directionOf(directlyFlipped.aligned))
+      DataMirror.directionOf(composed.flipped) should be(DataMirror.directionOf(directlyFlipped.flipped))
+      DataMirror.directionOf(composed.nested.plain) should be(DataMirror.directionOf(directlyFlipped.nested.plain))
+      DataMirror.directionOf(composed.nested.aligned) should be(DataMirror.directionOf(directlyFlipped.nested.aligned))
+      DataMirror.directionOf(composed.nested.flipped) should be(DataMirror.directionOf(directlyFlipped.nested.flipped))
+      DataMirror.directionOf(composed.nested.forcedInput) should be(
+        DataMirror.directionOf(directlyFlipped.nested.forcedInput)
+      )
+      DataMirror.directionOf(composed.nested.forcedOutput) should be(
+        DataMirror.directionOf(directlyFlipped.nested.forcedOutput)
+      )
+      DataMirror.directionOf(composed.flippedNested.plain) should be(
+        DataMirror.directionOf(directlyFlipped.flippedNested.plain)
+      )
+      DataMirror.directionOf(composed.flippedNested.flipped) should be(
+        DataMirror.directionOf(directlyFlipped.flippedNested.flipped)
+      )
+    }
+    ChiselStage.emitCHIRRTL(new Top)
+  }
+
   property("Directions should be preserved through cloning and binding of Bundles") {
     class MyBundle extends Bundle {
       val foo = Input(UInt(8.W))
